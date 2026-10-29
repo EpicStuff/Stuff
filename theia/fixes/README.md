@@ -30,6 +30,12 @@ The View: Toggle Word Wrap command now matches VS Code: it temporarily switches 
 
 The temporary state uses Monaco's transient model properties, so split editors display the same wrapping and switching tabs keeps the state until the model is released. Diff editor sides are synchronized when toggled and when compared models change. The command targets the focused Monaco editor, including embedded editors, and follows VS Code's inline diff restrictions. Menu enablement and its checked state reflect the active editor. Editor preferences still apply whenever there is no temporary override.
 
+## Diff preview tabs
+
+Diff editors opened without an explicit preview choice use Theia's existing temporary editor tabs, matching VS Code. A new diff replaces the previous temporary tab in the same editor group. Double clicking the tab or choosing Keep Open makes it permanent. Explicit `preview: false` requests stay permanent, and the `editor.enablePreview` preference is respected. Ordinary editors are unchanged.
+
+This is implemented by extending Theia's existing `EditorPreviewManager` instead of installing a separate diff editor or overriding commands. The behavior applies to diff URI editors regardless of which opener produced them.
+
 ## Draggable windows
 
 Adds VS Code style floating editor behavior to Theia's existing secondary window support.

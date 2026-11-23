@@ -30,6 +30,10 @@ The View: Toggle Word Wrap command now matches VS Code: it temporarily switches 
 
 The temporary state uses Monaco's transient model properties, so split editors display the same wrapping and switching tabs keeps the state until the model is released. Diff editor sides are synchronized when toggled and when compared models change. The command targets the focused Monaco editor, including embedded editors, and follows VS Code's inline diff restrictions. Menu enablement and its checked state reflect the active editor. Editor preferences still apply whenever there is no temporary override.
 
+## Shared workbench layout
+
+Workspaces in the same Theia desktop profile share the placement and order of tool views, the order and visibility choices of their sections, and the overall size of the sidebars and bottom panel. Each workspace restores its own editor tabs, active panels, section heights, and collapsed sections. **Reset Workbench Layout** also clears the shared layout.
+
 ## Hot Exit across windows
 
 Backup filenames are scoped to the owning Electron window and process run as well as the workspace and file URI. Two windows editing the same file cannot overwrite or delete each other's backup files. Older backups remain readable. Backups from other currently open windows are not recovered into the new window. If multiple abandoned versions exist for the same file, recovery does not select one automatically: both JSON backups remain on disk for manual recovery.

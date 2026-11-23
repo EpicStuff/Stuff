@@ -1,4 +1,4 @@
-import { FrontendApplicationContribution } from '@theia/core/lib/browser';
+import { FrontendApplicationContribution, ShellLayoutRestorer, ViewContainer, ViewContainerIdentifier } from '@theia/core/lib/browser';
 import { CommandContribution } from '@theia/core/lib/common';
 import { TabBarToolbarContribution } from '@theia/core/lib/browser/shell/tab-bar-toolbar';
 import { CommonFrontendContribution } from '@theia/core/lib/browser/common-frontend-contribution';
@@ -26,8 +26,21 @@ import { SecondaryWindowService } from '@theia/core/lib/browser/window/secondary
 import { DraggableWindowsContribution } from './draggable-windows-contribution';
 import { DraggableWindowPlacementPath, DraggableWindowPlacementService } from '../common/window-placement-protocol';
 import { CursorPositionedSecondaryWindowService } from '../electron-browser/cursor-positioned-secondary-window-service';
+import { SharedViewContainer, SharedWorkbenchLayout, SharedWorkbenchLayoutRestorer } from './shared-workbench-layout';
 
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
+	bind(SharedWorkbenchLayout).toSelf().inSingletonScope();
+	bind(FrontendApplicationContribution).toService(SharedWorkbenchLayout);
+	rebind(ShellLayoutRestorer).to(SharedWorkbenchLayoutRestorer).inSingletonScope();
+	rebind(ViewContainer.Factory).toFactory(context => (options: ViewContainerIdentifier) => {
+		const child = context.container.createChild();
+		child.bind(ViewContainerIdentifier).toConstantValue(options);
+		child.bind(SharedViewContainer).toSelf().inSingletonScope();
+		const container = child.get(SharedViewContainer);
+		context.container.get(SharedWorkbenchLayout).register(container);
+		return container;
+	});
+
 	bind(CodeFoldingPersistenceContribution).toSelf().inSingletonScope();
 	bind(FrontendApplicationContribution).toService(CodeFoldingPersistenceContribution);
 	bind(TripleClickLineSelectionContribution).toSelf().inSingletonScope();

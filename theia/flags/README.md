@@ -65,9 +65,9 @@ To start the resident process and restore the previous session in a single invoc
 theia --keep-warm --restore --daemon
 ```
 
-You can also run `theia --restore` after opening another workspace. For example, opening `/path/to/new/project` and then running `theia --restore` keeps that project open while reopening any missing workspaces from the previous session. Already open workspaces are not duplicated. The previous session is captured when the process starts and remains restorable even if opening a different folder replaces the current session on disk.
+`theia --restore` reopens saved session workspaces that are not already open and keeps the current windows. Already open workspaces are not duplicated. The first explicit target opened while no editor window exists replaces the saved session, so run `--restore` before opening other targets to get the previous session back.
 
-A plain `theia` invocation on a fresh process restores all workspace windows from the previous session. The same restoration happens on the first plain `theia` invocation after starting a resident keep warm process. An explicit file, folder, workspace, `--new-window`, `--reuse-window`, `--goto`, or `--diff` suppresses automatic previous session restoration, but `--restore` can still be used later in the same process. Closing the last visible window leaves the backend resident in keep warm mode. In warmer mode, a new hidden empty frontend is prepared after the last visible window closes.
+A plain `theia` invocation on a fresh process restores all workspace windows from the previous session. The same restoration happens on the first plain `theia` invocation after starting a resident keep warm process. An explicit file, folder, workspace, `--new-window`, `--reuse-window`, `--goto`, or `--diff` suppresses automatic previous session restoration. Closing the last visible window leaves the backend resident in keep warm mode. In warmer mode, a new hidden empty frontend is prepared after the last visible window closes.
 
 Window selection can be made explicit:
 

@@ -14,7 +14,6 @@ export class KeepWarmExtensionInstallerServiceImpl implements KeepWarmExtensionI
 	protected readonly clientsByWindowId = new Map<number, KeepWarmExtensionInstallerClient>();
 	protected readonly workspaceByWindowId = new Map<number, string>();
 	protected readonly sessionWorkspaces = new Set<string>();
-	protected readonly restorableWorkspaces = new Set<string>();
 	protected readonly waiters: Array<(client: KeepWarmExtensionInstallerClient) => void> = [];
 	protected readonly windowWaiters = new Map<number, Array<{ resolve: (client: KeepWarmExtensionInstallerClient) => void; reject: (error: Error) => void }>>();
 	protected sessionLoad: Promise<void> | undefined;
@@ -126,7 +125,6 @@ export class KeepWarmExtensionInstallerServiceImpl implements KeepWarmExtensionI
 		let changed = false;
 		for (const workspacePath of this.sessionWorkspaces) {
 			if (!available.has(workspacePath)) {
-				this.restorableWorkspaces.delete(workspacePath);
 				changed = this.sessionWorkspaces.delete(workspacePath) || changed;
 			}
 		}
@@ -138,10 +136,8 @@ export class KeepWarmExtensionInstallerServiceImpl implements KeepWarmExtensionI
 	async replaceSession(workspaces: readonly string[]): Promise<void> {
 		await this.ensureSessionLoaded();
 		this.sessionWorkspaces.clear();
-		this.restorableWorkspaces.clear();
 		for (const workspacePath of workspaces) {
 			this.sessionWorkspaces.add(workspacePath);
-			this.restorableWorkspaces.add(workspacePath);
 		}
 		this.workspaceByWindowId.clear();
 		await this.persistSession();
@@ -157,7 +153,6 @@ export class KeepWarmExtensionInstallerServiceImpl implements KeepWarmExtensionI
 
 		if (![...this.workspaceByWindowId.values()].includes(workspacePath)) {
 			this.sessionWorkspaces.delete(workspacePath);
-			this.restorableWorkspaces.delete(workspacePath);
 			await this.persistSession();
 		}
 	}
@@ -177,13 +172,11 @@ export class KeepWarmExtensionInstallerServiceImpl implements KeepWarmExtensionI
 		if (previousWorkspacePath && previousWorkspacePath !== workspacePath &&
 			![...this.workspaceByWindowId.entries()].some(([id, candidate]) => id !== windowId && candidate === previousWorkspacePath)) {
 			this.sessionWorkspaces.delete(previousWorkspacePath);
-			this.restorableWorkspaces.delete(previousWorkspacePath);
 		}
 
 		if (workspacePath) {
 			this.workspaceByWindowId.set(windowId, workspacePath);
 			this.sessionWorkspaces.add(workspacePath);
-			this.restorableWorkspaces.add(workspacePath);
 		} else {
 			this.workspaceByWindowId.delete(windowId);
 		}
@@ -204,7 +197,6 @@ export class KeepWarmExtensionInstallerServiceImpl implements KeepWarmExtensionI
 				for (const workspacePath of parsed.workspaces) {
 					if (typeof workspacePath === 'string' && workspacePath.length > 0) {
 						this.sessionWorkspaces.add(workspacePath);
-						this.restorableWorkspaces.add(workspacePath);
 					}
 				}
 			}

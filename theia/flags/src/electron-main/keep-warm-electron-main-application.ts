@@ -43,6 +43,8 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 	protected sessionRestorePending = true;
 	protected restoreInProgress: Promise<boolean> | undefined;
 	protected readonly knownWorkspaceWindows = new Map<number, { window: BrowserWindow; workspacePath: string }>();
+	// Windows asked to reload into a workspace whose reload has not finished loading yet.
+	protected readonly reloadingWindows = new WeakSet<BrowserWindow>();
 	protected startupCliArgs: ParsedVscodeCliArgs | undefined;
 	protected readonly pendingSecondInstanceCliArgs: ParsedVscodeCliArgs[] = [];
 
@@ -337,7 +339,9 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 			return () => undefined;
 		}
 		const contents = window.webContents;
-		let ready = !contents.isLoadingMainFrame();
+		// Theia confirms a requested reload with the frontend before navigating, so the
+		// navigation that loads the requested workspace can start after this listener.
+		let ready = !contents.isLoadingMainFrame() && !this.reloadingWindows.has(window);
 		const onLoad = (): void => {
 			ready = true;
 		};
@@ -633,6 +637,8 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 		if (revealAfterLoad) {
 			window.webContents.once('did-finish-load', () => this.revealWindow(window));
 		}
+		this.reloadingWindows.add(window);
+		window.webContents.once('did-finish-load', () => this.reloadingWindows.delete(window));
 
 		await this.extensionInstaller.openWorkspace(window.webContents.id, workspacePath);
 		this.rememberWorkspace(window, workspacePath);

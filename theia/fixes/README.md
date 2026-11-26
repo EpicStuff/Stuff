@@ -14,7 +14,7 @@ The package is automatically discovered as a native extension by the existing `H
 
 Unsaved `file:` and `untitled:` Monaco text editor contents are backed up as separate JSON files under the Electron user data directory at `hot-exit-backups/`. The original files are not modified by the backup process. On reopening a workspace, backed up editors are reopened with their changes still unsaved. The backup is deleted after a successful save or when an editor is explicitly closed.
 
-Closing a window with dirty supported text editors waits for the backups to finish rather than prompting to save the original files. If there are unsupported dirty editors (including notebooks), Theia retains its existing save dialog. If a backup cannot be written, shutdown is cancelled to avoid data loss. Files modified outside Theia are never overwritten with an older backup; the backup is retained for manual recovery.
+Closing a window with dirty supported text editors waits for the backups to finish rather than prompting to save the original files. If there are unsupported dirty editors (including notebooks), Theia retains its existing save dialog. If a backup cannot be written, shutdown is cancelled to avoid data loss. If the file changed on disk since the backup, the unsaved changes are still restored, as in VS Code, with a notification; undo shows the version on disk, and saving would replace it.
 
 The backup is deliberately scoped to the workspace window. Editor buffers are restored into Monaco models, not written to their original paths. The extension does not yet preserve Monaco undo history or notebook cell state.
 
@@ -36,7 +36,7 @@ Workspaces in the same Theia desktop profile share the placement and order of to
 
 ## Hot Exit across windows
 
-Backup filenames are scoped to the owning Electron window and process run as well as the workspace and file URI. Two windows editing the same file cannot overwrite or delete each other's backup files. Older backups remain readable. Backups from other currently open windows are not recovered into the new window. If multiple abandoned versions exist for the same file, recovery does not select one automatically: both JSON backups remain on disk for manual recovery.
+Backup filenames are scoped to the owning Electron window and process run as well as the workspace and file URI. Two windows editing the same file cannot overwrite or delete each other's backup files. Older backups remain readable. Backups from other currently open windows are not recovered into the new window. If multiple abandoned versions exist for the same file, the most recently written one is recovered and the others are deleted.
 
 Grouped Monaco text editors are included in Hot Exit. A final backup check during Electron shutdown also runs when `application.confirmExit` is set to `never`. Notebooks and unsupported custom editors still do not have Hot Exit backup support.
 

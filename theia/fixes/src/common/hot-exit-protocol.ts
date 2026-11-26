@@ -5,6 +5,8 @@ export interface HotExitBackup {
 	content: string;
 	/** Identifier of the window that wrote the backup, assigned by the Electron main process. */
 	owner?: string;
+	/** Write time in milliseconds, assigned by the Electron main process. */
+	savedAt?: number;
 }
 
 export const HotExitBackupService = Symbol('HotExitBackupService');

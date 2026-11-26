@@ -39,7 +39,6 @@ export class HotExitContribution implements FrontendApplicationContribution {
 	private readonly models = new Map<string, { model: MonacoEditorModel; baseContent: string }>();
 	private readonly backups = new Map<string, HotExitBackup>();
 	private readonly recovered = new Map<string, HotExitBackup>();
-	private readonly conflicts = new Set<string>();
 	private windowId = 0;
 	private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 	private readonly writes = new Map<string, Promise<void>>();
@@ -51,13 +50,14 @@ export class HotExitContribution implements FrontendApplicationContribution {
 		const electronApi: TheiaCoreAPI = window.electronTheiaCore;
 		this.windowId = Number(electronApi.WindowMetadata.webcontentId);
 		const saved = await this.backupService.list(this.workspace, this.windowId);
-		const { selected, conflicts } = selectHotExitBackups(saved);
+		const { selected, superseded } = selectHotExitBackups(saved);
 		for (const [uri, backup] of selected) {
 			this.backups.set(uri, backup);
 		}
-		for (const uri of conflicts) {
-			this.conflicts.add(uri);
-			this.messages.warn('Multiple Hot Exit versions exist for ' + uri + '. The backups are preserved for manual recovery.');
+		for (const backup of superseded) {
+			void this.queue(backup.uri, () => this.backupService.removeRecovered(backup, this.windowId)).catch(error => {
+				console.warn('Unable to remove a superseded Hot Exit backup:', backup.uri, error);
+			});
 		}
 		const service = this.windowService as WindowService & { isSafeToShutDown(reason: unknown): Promise<boolean> };
 		const original = service.isSafeToShutDown.bind(service);
@@ -156,9 +156,17 @@ export class HotExitContribution implements FrontendApplicationContribution {
 		const backup = this.backups.get(uri);
 		if (backup) {
 			const decision = decideHotExitRecovery(backup, baseContent, model.dirty);
-			if (decision === 'restore') {
+			if (decision === 'restore' || decision === 'restore-over-disk') {
 				this.recovered.set(uri, backup);
-				model.textEditorModel.setValue(backup.content);
+				// An undoable edit, so undo brings back the content on disk.
+				model.textEditorModel.pushEditOperations([], [{ range: model.textEditorModel.getFullModelRange(), text: backup.content }], () => null);
+				this.scheduleWrite(uri, entry);
+				if (decision === 'restore-over-disk') {
+					this.messages.info('Hot Exit restored unsaved changes over a newer version on disk: ' + uri + '. Undo to see the version on disk.');
+				}
+			} else if (decision === 'keep-current') {
+				// The model's own unsaved changes are newer; their backup replaces this one.
+				this.recovered.set(uri, backup);
 				this.scheduleWrite(uri, entry);
 			} else if (decision === 'unchanged') {
 				this.backups.delete(uri);
@@ -166,9 +174,6 @@ export class HotExitContribution implements FrontendApplicationContribution {
 					await this.backupService.remove(this.workspace, uri, this.windowId);
 					await this.backupService.removeRecovered(backup, this.windowId);
 				});
-			} else if (decision === 'conflict') {
-				this.conflicts.add(uri);
-				this.messages.warn('Hot Exit backup not applied because the file changed: ' + uri);
 			}
 		} else if (model.dirty) {
 			this.scheduleWrite(uri, entry);

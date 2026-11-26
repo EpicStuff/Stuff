@@ -1,27 +1,31 @@
 import { HotExitBackup } from '../common/hot-exit-protocol';
 
-export type RecoveryDecision = 'restore' | 'unchanged' | 'conflict';
+export type RecoveryDecision = 'restore' | 'restore-over-disk' | 'unchanged' | 'keep-current';
 
 export function decideHotExitRecovery(backup: HotExitBackup, currentContent: string, dirty: boolean): RecoveryDecision {
 	if (dirty) {
-		return 'conflict';
+		return 'keep-current';
 	}
 	if (currentContent === backup.content) {
 		return 'unchanged';
 	}
-	return currentContent === backup.baseContent ? 'restore' : 'conflict';
+	return currentContent === backup.baseContent ? 'restore' : 'restore-over-disk';
 }
 
-export function selectHotExitBackups(backups: readonly HotExitBackup[]): { selected: Map<string, HotExitBackup>; conflicts: Set<string> } {
+/** Picks the newest backup of each file; the older ones are superseded. */
+export function selectHotExitBackups(backups: readonly HotExitBackup[]): { selected: Map<string, HotExitBackup>; superseded: HotExitBackup[] } {
 	const selected = new Map<string, HotExitBackup>();
-	const conflicts = new Set<string>();
+	const superseded: HotExitBackup[] = [];
 	for (const backup of backups) {
-		if (selected.has(backup.uri)) {
-			selected.delete(backup.uri);
-			conflicts.add(backup.uri);
-		} else if (!conflicts.has(backup.uri)) {
+		const current = selected.get(backup.uri);
+		if (current && (current.savedAt ?? 0) >= (backup.savedAt ?? 0)) {
+			superseded.push(backup);
+		} else {
+			if (current) {
+				superseded.push(current);
+			}
 			selected.set(backup.uri, backup);
 		}
 	}
-	return { selected, conflicts };
+	return { selected, superseded };
 }

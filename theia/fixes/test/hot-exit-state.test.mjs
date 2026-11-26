@@ -12,27 +12,28 @@ test('does not apply backup if file contents already match', () => {
 	assert.equal(decideHotExitRecovery(backup, 'unsaved changes', false), 'unchanged');
 });
 
-test('preserves backup when disk was modified externally', () => {
-	assert.equal(decideHotExitRecovery(backup, 'external edits', false), 'conflict');
+test('restores backed up content over external modifications', () => {
+	assert.equal(decideHotExitRecovery(backup, 'external edits', false), 'restore-over-disk');
 });
 
 test('never overwrites a model already containing new unsaved changes', () => {
-	assert.equal(decideHotExitRecovery(backup, 'initial', true), 'conflict');
+	assert.equal(decideHotExitRecovery(backup, 'initial', true), 'keep-current');
 });
 
-test('separate window versions never overwrite one another during recovery', async () => {
+test('the newest of several window versions is recovered', async () => {
 	const { selectHotExitBackups } = await import('../lib/browser/hot-exit-state.js');
-	const left = { ...backup, owner: 'run-a:1', content: 'window one' };
-	const right = { ...backup, owner: 'run-a:2', content: 'window two' };
-	const { selected, conflicts } = selectHotExitBackups([left, right]);
-	assert.equal(selected.size, 0);
-	assert.deepEqual([...conflicts], [backup.uri]);
+	const legacy = { ...backup, content: 'legacy' };
+	const newer = { ...backup, owner: 'run-a:1', content: 'window one', savedAt: 2 };
+	const older = { ...backup, owner: 'run-a:2', content: 'window two', savedAt: 1 };
+	const { selected, superseded } = selectHotExitBackups([legacy, newer, older]);
+	assert.equal(selected.get(backup.uri), newer);
+	assert.deepEqual(superseded, [legacy, older]);
 });
 
 test('unambiguous files can recover independently', async () => {
 	const { selectHotExitBackups } = await import('../lib/browser/hot-exit-state.js');
 	const other = { ...backup, uri: 'file:///project/other.ts', owner: 'run-a:2' };
-	const { selected, conflicts } = selectHotExitBackups([backup, other]);
+	const { selected, superseded } = selectHotExitBackups([backup, other]);
 	assert.equal(selected.size, 2);
-	assert.equal(conflicts.size, 0);
+	assert.equal(superseded.length, 0);
 });

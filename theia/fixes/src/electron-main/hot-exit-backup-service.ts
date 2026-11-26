@@ -41,7 +41,7 @@ export class HotExitBackupServiceImpl implements HotExitBackupService {
 		if (!this.isBackup(backup)) {
 			return Promise.reject(new Error('Invalid Hot Exit backup'));
 		}
-		const ownedBackup = { ...backup, owner: this.owner(windowId) };
+		const ownedBackup = { ...backup, owner: this.owner(windowId), savedAt: Date.now() };
 		return this.enqueue(backup.workspace, backup.uri, ownedBackup.owner, async () => {
 			await fs.mkdir(this.directory, { recursive: true });
 			const target = this.filename(backup.workspace, backup.uri, ownedBackup.owner);
@@ -132,7 +132,7 @@ export class HotExitBackupServiceImpl implements HotExitBackupService {
 			return false;
 		}
 		const candidate = value as Partial<HotExitBackup>;
-		return typeof candidate.workspace === 'string' && typeof candidate.uri === 'string' && candidate.uri.length > 0 && typeof candidate.baseContent === 'string' && typeof candidate.content === 'string' && (candidate.owner === undefined || typeof candidate.owner === 'string');
+		return typeof candidate.workspace === 'string' && typeof candidate.uri === 'string' && candidate.uri.length > 0 && typeof candidate.baseContent === 'string' && typeof candidate.content === 'string' && (candidate.owner === undefined || typeof candidate.owner === 'string') && (candidate.savedAt === undefined || typeof candidate.savedAt === 'number');
 	}
 
 	private filename(workspace: string, uri: string, owner?: string): string {

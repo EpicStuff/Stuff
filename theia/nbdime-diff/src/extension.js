@@ -9,7 +9,6 @@ const {startBackend, cleanupBackend} = require('./backend');
 const treated = new WeakMap();
 const sessions = new Set();
 const openOriginalBypass = new Map();
-let extensionContext;
 let disposed = false;
 
 function settings() {
@@ -30,7 +29,7 @@ async function readRevision(uri) {
 	}
 }
 
-function webviewDocument(url, title, cspSource, nonce) {
+function webviewDocument(url, title, nonce) {
 	const origin = new URL(url).origin;
 	return `<!DOCTYPE html>
 <html lang='en'>
@@ -105,7 +104,7 @@ async function openNotebookDiff(tab, force = false) {
 		const column = tab.group ? tab.group.viewColumn : vscode.ViewColumn.Active;
 		panel = vscode.window.createWebviewPanel('notebookDiff.nbdime', `nbdime: ${title}`, column, {enableScripts: true, retainContextWhenHidden: true});
 		const nonce = crypto.randomBytes(16).toString('base64');
-		const html = webviewDocument(targetUrl.toString(), title, panel.webview.cspSource, nonce);
+		const html = webviewDocument(targetUrl.toString(), title, nonce);
 		const session = {panel, backend};
 		sessions.add(session);
 		panel.onDidDispose(() => {
@@ -127,8 +126,9 @@ async function openNotebookDiff(tab, force = false) {
 		if (panel) panel.dispose();
 		else if (backend) cleanupBackend(backend);
 		treated.delete(tab);
-		vscode.window.showErrorMessage(`Notebook Diff: ${error.message}`, 'Show setup instructions').then(choice => {
-			if (choice === 'Show setup instructions') vscode.commands.executeCommand('notebookDiff.showSetup');
+		const actions = error.code === 'NBDIME_UNAVAILABLE' ? ['Show setup instructions'] : [];
+		vscode.window.showErrorMessage(`Notebook Diff: ${error.message}`, ...actions).then(choice => {
+			if (choice) void vscode.env.openExternal(vscode.Uri.parse('https://github.com/jupyter/nbdime#installation'));
 		});
 		console.error('Notebook Diff:', error);
 	}
@@ -136,7 +136,6 @@ async function openNotebookDiff(tab, force = false) {
 
 function activate(context) {
 	disposed = false;
-	extensionContext = context;
 	context.subscriptions.push(vscode.commands.registerCommand('notebookDiff.openActiveDiff', async () => {
 		const active = vscode.window.tabGroups.activeTabGroup.activeTab;
 		if (!notebookDiffInput(active)) {
@@ -144,9 +143,6 @@ function activate(context) {
 			return;
 		}
 		await openNotebookDiff(active, true);
-	}));
-	context.subscriptions.push(vscode.commands.registerCommand('notebookDiff.showSetup', async () => {
-		await vscode.env.openExternal(vscode.Uri.parse('https://github.com/jupyter/nbdime#installation'));
 	}));
 	context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(event => {
 		for (const tab of [...event.opened, ...event.changed]) {

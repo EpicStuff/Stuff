@@ -17,7 +17,9 @@ function commandAvailable(program) {
 			if (/^\d+\.\d+\.\d+(?:[a-zA-Z0-9.+-]*)?$/.test(output) && (!error || error.code === 1)) {
 				resolve(output);
 			} else {
-				reject(new Error(`Cannot run ${program} --version: ${(output || error?.message || 'Unexpected version output').trim()}`));
+				const failure = new Error(`Cannot run ${program} --version: ${(output || error?.message || 'Unexpected version output').trim()}`);
+				failure.code = 'NBDIME_UNAVAILABLE';
+				reject(failure);
 			}
 		});
 	});
@@ -172,7 +174,9 @@ async function startBackend(before, after, hideUnchanged = true, command = 'nbdi
 		]);
 		const port = await availablePort();
 		const token = crypto.randomBytes(24).toString('hex');
-		const args = ['diff-web', '--browser=disabled', '--ip=127.0.0.1', `--port=${port}`, `--base-url=/${token}/`, `--workdirectory=${directory}`];
+		// nbdime has no option to skip opening a browser, so an unknown browser name makes it open none.
+		// --persist hides nbdime's Close tool button, which cannot work behind the proxy; closing the tab stops nbdime instead.
+		const args = ['diff-web', '--browser=disabled', '--persist', '--ip=127.0.0.1', `--port=${port}`, `--base-url=/${token}/`, `--workdirectory=${directory}`];
 		if (!hideUnchanged) args.push('--show-unchanged');
 		args.push('before.ipynb', 'after.ipynb');
 		child = spawn(command, args, {cwd: directory, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true});

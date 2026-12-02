@@ -10,8 +10,17 @@ import { EditorManager, EditorWidget } from '@theia/editor/lib/browser';
 import { MonacoEditor } from '@theia/monaco/lib/browser/monaco-editor';
 import { MonacoEditorModel } from '@theia/monaco/lib/browser/monaco-editor-model';
 import { MonacoTextModelService } from '@theia/monaco/lib/browser/monaco-text-model-service';
-import { HotExitBackup, HotExitBackupService } from '../common/hot-exit-protocol';
+import { HotExitBackup, HotExitBackupService, HotExitFileVersion } from '../common/hot-exit-protocol';
 import { decideHotExitRecovery, selectHotExitBackups } from './hot-exit-state';
+
+interface TrackedModel {
+	model: MonacoEditorModel;
+	baseContent: string;
+	baseVersion?: HotExitFileVersion;
+}
+
+/** The file version Theia passes when saving; a newer version on disk makes the save ask before overwriting. */
+type VersionedModel = { resourceVersion: (HotExitFileVersion & { encoding?: string }) | undefined };
 
 @injectable()
 export class HotExitContribution implements FrontendApplicationContribution {
@@ -36,7 +45,7 @@ export class HotExitContribution implements FrontendApplicationContribution {
 	@inject(CorePreferences)
 	protected readonly corePreferences!: CorePreferences;
 
-	private readonly models = new Map<string, { model: MonacoEditorModel; baseContent: string }>();
+	private readonly models = new Map<string, TrackedModel>();
 	private readonly backups = new Map<string, HotExitBackup>();
 	private readonly recovered = new Map<string, HotExitBackup>();
 	private windowId = 0;
@@ -119,18 +128,22 @@ export class HotExitContribution implements FrontendApplicationContribution {
 		if (this.models.has(uri) || !['file', 'untitled'].includes(new URI(uri).scheme)) {
 			return;
 		}
-		const baseContent = model.textEditorModel.getValue();
-		const entry = { model, baseContent };
+		const entry: TrackedModel = { model, baseContent: model.textEditorModel.getValue(), baseVersion: this.fileVersion(model) };
 		this.models.set(uri, entry);
 
 		model.onDidChangeContent(() => {
 			if (model.dirty) {
 				this.scheduleWrite(uri, entry);
+			} else {
+				// Reloaded from disk while clean.
+				entry.baseContent = model.textEditorModel.getValue();
+				entry.baseVersion = this.fileVersion(model);
 			}
 		});
 		model.onDirtyChanged(() => {
 			if (!model.dirty && !this.shuttingDown) {
 				entry.baseContent = model.textEditorModel.getValue();
+				entry.baseVersion = this.fileVersion(model);
 				this.cancelTimer(uri);
 				this.backups.delete(uri);
 				this.queue(uri, async () => {
@@ -155,15 +168,22 @@ export class HotExitContribution implements FrontendApplicationContribution {
 
 		const backup = this.backups.get(uri);
 		if (backup) {
-			const decision = decideHotExitRecovery(backup, baseContent, model.dirty);
+			const decision = decideHotExitRecovery(backup, entry.baseContent, model.dirty);
 			if (decision === 'restore' || decision === 'restore-over-disk') {
 				this.recovered.set(uri, backup);
+				if (decision === 'restore-over-disk') {
+					// As in VS Code, the changes stay based on the version they were made to, so saving asks before overwriting the newer file.
+					// Backups without a version get one older than any file.
+					const current = (model as unknown as VersionedModel).resourceVersion;
+					if (current) {
+						entry.baseContent = backup.baseContent;
+						entry.baseVersion = backup.baseVersion ?? { mtime: 0, etag: '' };
+						(model as unknown as VersionedModel).resourceVersion = { ...current, ...entry.baseVersion };
+					}
+				}
 				// An undoable edit, so undo brings back the content on disk.
 				model.textEditorModel.pushEditOperations([], [{ range: model.textEditorModel.getFullModelRange(), text: backup.content }], () => null);
 				this.scheduleWrite(uri, entry);
-				if (decision === 'restore-over-disk') {
-					this.messages.info('Hot Exit restored unsaved changes over a newer version on disk: ' + uri + '. Undo to see the version on disk.');
-				}
 			} else if (decision === 'keep-current') {
 				// The model's own unsaved changes are newer; their backup replaces this one.
 				this.recovered.set(uri, backup);
@@ -192,7 +212,7 @@ export class HotExitContribution implements FrontendApplicationContribution {
 		}
 	}
 
-	private scheduleWrite(uri: string, entry: { model: MonacoEditorModel; baseContent: string }): void {
+	private scheduleWrite(uri: string, entry: TrackedModel): void {
 		this.cancelTimer(uri);
 		this.timers.set(uri, setTimeout(() => {
 			this.timers.delete(uri);
@@ -210,13 +230,18 @@ export class HotExitContribution implements FrontendApplicationContribution {
 		}
 	}
 
-	private enqueueWrite(uri: string, entry: { model: MonacoEditorModel; baseContent: string }): Promise<void> {
-		const backup: HotExitBackup = { workspace: this.workspace, uri, baseContent: entry.baseContent, content: entry.model.textEditorModel.getValue() };
+	private enqueueWrite(uri: string, entry: TrackedModel): Promise<void> {
+		const backup: HotExitBackup = { workspace: this.workspace, uri, baseContent: entry.baseContent, baseVersion: entry.baseVersion, content: entry.model.textEditorModel.getValue() };
 		this.backups.set(uri, backup);
 		return this.queue(uri, async () => {
 			await this.backupService.write(backup, this.windowId);
 			await this.discardRecovered(uri);
 		});
+	}
+
+	private fileVersion(model: MonacoEditorModel): HotExitFileVersion | undefined {
+		const version = (model as unknown as VersionedModel).resourceVersion;
+		return typeof version?.mtime === 'number' && typeof version.etag === 'string' ? { mtime: version.mtime, etag: version.etag } : undefined;
 	}
 
 	private async discardRecovered(uri: string): Promise<void> {

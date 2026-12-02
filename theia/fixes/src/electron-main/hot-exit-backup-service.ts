@@ -132,7 +132,7 @@ export class HotExitBackupServiceImpl implements HotExitBackupService {
 			return false;
 		}
 		const candidate = value as Partial<HotExitBackup>;
-		return typeof candidate.workspace === 'string' && typeof candidate.uri === 'string' && candidate.uri.length > 0 && typeof candidate.baseContent === 'string' && typeof candidate.content === 'string' && (candidate.owner === undefined || typeof candidate.owner === 'string') && (candidate.savedAt === undefined || typeof candidate.savedAt === 'number');
+		return typeof candidate.workspace === 'string' && typeof candidate.uri === 'string' && candidate.uri.length > 0 && typeof candidate.baseContent === 'string' && typeof candidate.content === 'string' && (candidate.owner === undefined || typeof candidate.owner === 'string') && (candidate.savedAt === undefined || typeof candidate.savedAt === 'number') && (candidate.baseVersion === undefined || typeof candidate.baseVersion?.mtime === 'number' && typeof candidate.baseVersion.etag === 'string');
 	}
 
 	private filename(workspace: string, uri: string, owner?: string): string {

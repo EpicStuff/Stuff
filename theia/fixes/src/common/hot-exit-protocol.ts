@@ -1,7 +1,14 @@
+/** The `mtime` and `etag` of the file version that `baseContent` was read from, as in Theia's `FileResourceVersion`. */
+export interface HotExitFileVersion {
+	mtime: number;
+	etag: string;
+}
+
 export interface HotExitBackup {
 	workspace: string;
 	uri: string;
 	baseContent: string;
+	baseVersion?: HotExitFileVersion;
 	content: string;
 	/** Identifier of the window that wrote the backup, assigned by the Electron main process. */
 	owner?: string;

@@ -1,6 +1,6 @@
 {
 	"name": "theia-notebook-fixes",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"description": "Native Eclipse Theia notebook compatibility fixes and cell input folding.",
 	"engines": {
 		"node": ">=24"

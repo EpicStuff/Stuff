@@ -778,56 +778,68 @@ export function patchNotebookCodeCellInputCollapse(): void {
 
 export namespace NotebookCellInputCollapseCommands {
 	export const COLLAPSE: Command = {
-		id: 'notebook.cell.collapseCell',
+		id: 'notebook.cell.collapseCellInput',
 		label: 'Collapse Cell Input',
 		category: 'Notebook'
 	};
 
 	export const EXPAND: Command = {
-		id: 'notebook.cell.expandCell',
+		id: 'notebook.cell.expandCellInput',
 		label: 'Expand Cell Input',
 		category: 'Notebook'
 	};
 
 	export const TOGGLE: Command = {
-		id: 'notebook.cell.toggleCell',
+		id: 'notebook.cell.toggleCellInput',
 		label: 'Toggle Cell Input',
 		category: 'Notebook'
 	};
 
 	export const COLLAPSE_ALL_INPUTS: Command = {
-		id: 'notebook.cell.collapseAllInputs',
+		id: 'notebook.cell.collapseAllCellInputs',
 		label: 'Collapse All Cell Inputs',
 		category: 'Notebook'
 	};
 
 	export const COLLAPSE_ALL_CODE_INPUTS: Command = {
-		id: 'notebook.cell.collapseAllCode',
+		id: 'notebook.cell.collapseAllCodeCell',
 		label: 'Collapse All Code Cell Inputs',
 		category: 'Notebook'
 	};
 
 	export const COLLAPSE_ALL_MARKDOWN_INPUTS: Command = {
-		id: 'notebook.cell.collapseAllMarkdown',
+		id: 'notebook.cell.collapseAllMarkdownCell',
 		label: 'Collapse All Markdown Cell Inputs',
 		category: 'Notebook'
 	};
 
 	export const COLLAPSE_ALL_OUTPUTS: Command = {
-		id: 'notebook.cell.collapseAllOutputs',
-		label: 'Collapse All Outputs',
+		id: 'notebook.cell.collapseAllCellOutputs',
+		label: 'Collapse All Cell Outputs',
 		category: 'Notebook'
 	};
 
 	export const COLLAPSE_ALL: Command = {
-		id: 'notebook.cell.collapseAll',
-		label: 'Collapse All',
+		id: 'notebook.cell.collapseAllCells',
+		label: 'Collapse All Cell Inputs and Outputs',
 		category: 'Notebook'
 	};
 
 	export const COLLAPSE_PICKER: Command = {
-		id: 'notebook.cell.collapsePicker',
+		id: 'notebook.cell.collapseAllPicker',
 		label: 'Collapse All...',
+		category: 'Notebook'
+	};
+
+	export const EXPAND_ALL_INPUTS: Command = {
+		id: 'notebook.cell.expandAllCellInputs',
+		label: 'Expand All Cell Inputs',
+		category: 'Notebook'
+	};
+
+	export const EXPAND_ALL_OUTPUTS: Command = {
+		id: 'notebook.cell.expandAllCellOutputs',
+		label: 'Expand All Cell Outputs',
 		category: 'Notebook'
 	};
 
@@ -972,6 +984,48 @@ export class NotebookCellInputCollapseContribution implements CommandContributio
 			}
 		});
 
+		commands.registerCommand(NotebookCellInputCollapseCommands.EXPAND_ALL_INPUTS, {
+			isEnabled: (item?: URI | NotebookModel) => {
+				const notebook = this.resolveNotebook(item);
+				return !!notebook?.cells.some(cell => isInputCollapsibleCell(cell) && isInputCollapsed(cell));
+			},
+			isVisible: (item?: URI | NotebookModel) => !!this.resolveNotebook(item),
+			execute: (item?: URI | NotebookModel) => {
+				const notebook = this.resolveNotebook(item);
+				if (!notebook) {
+					return;
+				}
+
+				trackNotebook(notebook);
+				for (const cell of notebook.cells) {
+					if (isInputCollapsibleCell(cell)) {
+						setInputCollapsed(cell, false, false);
+					}
+				}
+				void inputCollapseStorageReady.then(() => persistNotebookInputCollapseState(notebook));
+			}
+		});
+
+		commands.registerCommand(NotebookCellInputCollapseCommands.EXPAND_ALL_OUTPUTS, {
+			isEnabled: (item?: URI | NotebookModel) => {
+				const notebook = this.resolveNotebook(item);
+				return !!notebook?.cells.some(cell => cell.cellKind === CellKind.Code && cell.outputs.length > 0 && !cell.outputVisible);
+			},
+			isVisible: (item?: URI | NotebookModel) => !!this.resolveNotebook(item),
+			execute: (item?: URI | NotebookModel) => {
+				const notebook = this.resolveNotebook(item);
+				if (!notebook) {
+					return;
+				}
+
+				for (const cell of notebook.cells) {
+					if (cell.cellKind === CellKind.Code && cell.outputs.length > 0) {
+						cell.outputVisible = true;
+					}
+				}
+			}
+		});
+
 		commands.registerCommand(NotebookCellInputCollapseCommands.COLLAPSE_ALL_INPUTS, {
 			isEnabled: (item?: URI | NotebookModel) => {
 				const notebook = this.resolveNotebook(item);
@@ -1068,13 +1122,14 @@ export class NotebookCellInputCollapseContribution implements CommandContributio
 			},
 			isVisible: (item?: URI | NotebookModel) => !!this.resolveNotebook(item),
 			execute: async (item?: URI | NotebookModel) => {
+				// Only options with something left to collapse, since a disabled command cannot be executed.
 				const selected = await this.quickInputService.showQuickPick([
 					{ label: 'Cells', commandId: NotebookCellInputCollapseCommands.COLLAPSE_ALL.id },
 					{ label: 'Input Cells', commandId: NotebookCellInputCollapseCommands.COLLAPSE_ALL_INPUTS.id },
 					{ label: 'Code Cells', commandId: NotebookCellInputCollapseCommands.COLLAPSE_ALL_CODE_INPUTS.id },
 					{ label: 'Markdown Cells', commandId: NotebookCellInputCollapseCommands.COLLAPSE_ALL_MARKDOWN_INPUTS.id },
 					{ label: 'Output Cells', commandId: NotebookCellInputCollapseCommands.COLLAPSE_ALL_OUTPUTS.id }
-				], { placeholder: 'Collapse All' });
+				].filter(choice => commands.isEnabled(choice.commandId, item)), { placeholder: 'Collapse All' });
 				if (selected) {
 					await commands.executeCommand(selected.commandId, item);
 				}

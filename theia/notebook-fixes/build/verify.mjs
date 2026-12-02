@@ -220,6 +220,10 @@ const expectedMonacoMarkdownRender = `    render(markdown: MarkdownString, optio
         };
     }`;
 
+const expectedPreloadsScriptString = `    private preloadsScriptString(isWorkspaceTrusted: boolean): string {`;
+
+const expectedOutputClass = `this.element.classList.add('output');`;
+
 const notebookToolbarMapping = `'notebook/toolbar'`;
 
 const expectedMatchingMenuPaths = `    private getMatchingTheiaMenuPaths(contributionPoint: string): MenuPath[] | undefined {
@@ -307,6 +311,18 @@ await verifyTheiaSources(import.meta.url, [{
 	file: 'src/browser/markdown-renderer/monaco-markdown-renderer.ts',
 	expect: [
 		{ snippet: expectedMonacoMarkdownRender, message: 'Unsupported @theia/monaco MonacoMarkdownRenderer.render and transformOptions implementation.' }
+	]
+}, {
+	package: '@theia/plugin-ext',
+	file: 'src/main/browser/notebooks/renderers/cell-output-webview.tsx',
+	expect: [
+		{ snippet: expectedPreloadsScriptString, message: 'Unsupported @theia/plugin-ext CellOutputWebviewImpl.preloadsScriptString signature.' }
+	]
+}, {
+	package: '@theia/plugin-ext',
+	file: 'src/main/browser/notebooks/renderers/output-webview-internal.ts',
+	expect: [
+		{ snippet: expectedOutputClass, message: 'Unsupported @theia/plugin-ext notebook output element class.' }
 	]
 }, {
 	package: '@theia/plugin-ext',

@@ -917,6 +917,10 @@ export class ContextMenuConfigEditor extends React.Component<ContextMenuConfigEd
 					/>
 				</div>
 				<div
+					role='listbox'
+					aria-label='Available commands'
+					tabIndex={0}
+					onKeyDown={event => this.handleAvailableCommandsKeyDown(event, choices)}
 					style={{
 						border: '1px solid var(--theia-panel-border)',
 						flex: 1,
@@ -933,11 +937,36 @@ export class ContextMenuConfigEditor extends React.Component<ContextMenuConfigEd
 		);
 	}
 
+	/** Arrow keys move the selection and Enter adds the selected command. */
+	protected handleAvailableCommandsKeyDown(event: React.KeyboardEvent<HTMLDivElement>, choices: AddChoice[]): void {
+		const index = choices.findIndex(choice => choice.key === this.selectedAddKey);
+		if (event.key === 'Enter') {
+			if (index !== -1) {
+				this.addChoice(choices[index]);
+			}
+		} else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+			const next = choices[event.key === 'ArrowDown' ? Math.min(index + 1, choices.length - 1) : Math.max(index - 1, 0)];
+			if (!next) {
+				return;
+			}
+			this.selectedAddKey = next.key;
+			this.forceUpdate();
+			event.currentTarget.querySelector(`[data-choice-key="${CSS.escape(next.key)}"]`)?.scrollIntoView({ block: 'nearest' });
+		} else {
+			return;
+		}
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
 	protected renderAddChoice(choice: AddChoice): React.ReactNode {
 		const selected = choice.key === this.selectedAddKey;
 		return (
 			<div
 				key={choice.key}
+				role='option'
+				aria-selected={selected}
+				data-choice-key={choice.key}
 				draggable={true}
 				onDragStart={event => this.startAvailableChoiceDrag(event, choice)}
 				onDragEnd={this.endDrag}

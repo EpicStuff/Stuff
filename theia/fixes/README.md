@@ -16,6 +16,8 @@ Unsaved `file:` and `untitled:` Monaco text editor contents are backed up as sep
 
 Closing a window with dirty supported text editors waits for the backups to finish rather than prompting to save the original files. If there are unsupported dirty editors (including notebooks), Theia retains its existing save dialog. If a backup cannot be written, shutdown is cancelled to avoid data loss. If the file changed on disk since the backup, the unsaved changes are still restored, as in VS Code, and undo shows the version on disk. Saving them then asks before overwriting the newer file, because the restored editor stays based on the file version the changes were made to.
 
+Whenever a save would overwrite a newer file, Theia's Yes/No dialog is replaced by VS Code's notification with **Compare** and **Overwrite**. Compare opens a diff of a read-only snapshot of the file on disk against the unsaved editor, which stays editable; save again when done.
+
 The backup is deliberately scoped to the workspace window. Editor buffers are restored into Monaco models, not written to their original paths. The extension does not yet preserve Monaco undo history or notebook cell state.
 
 Build with `yarn build`. Run the tests with `yarn test` after building.

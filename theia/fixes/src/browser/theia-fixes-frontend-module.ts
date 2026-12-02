@@ -16,6 +16,8 @@ import { TripleClickLineSelectionContribution } from './triple-click-line-select
 import { HotExitBackupService, HotExitBackupServicePath } from '../common/hot-exit-protocol';
 import { HotExitCommonFrontendContribution } from './hot-exit-common-frontend-contribution';
 import { HotExitContribution } from './hot-exit-contribution';
+import { CompareOnConflictFileResourceResolver } from './save-conflict-resolver';
+import { FileResourceResolver } from '@theia/filesystem/lib/browser/file-resource';
 import { VSCodeWordWrapNavigationContribution } from './vscode-word-wrap-navigation';
 import { VSCodeDiffPreviewManager } from './vscode-diff-preview-manager';
 import { VSCodeNaturalFileNavigatorTree } from './vscode-natural-file-navigator-tree';
@@ -49,6 +51,7 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
 	bind(HotExitContribution).toSelf().inSingletonScope();
 	bind(FrontendApplicationContribution).toService(HotExitContribution);
 	rebind(CommonFrontendContribution).to(HotExitCommonFrontendContribution).inSingletonScope();
+	rebind(FileResourceResolver).to(CompareOnConflictFileResourceResolver).inSingletonScope();
 	rebind(EditorNavigationContribution).to(VSCodeWordWrapNavigationContribution).inSingletonScope();
 	rebind(EditorPreviewManager).to(VSCodeDiffPreviewManager).inSingletonScope();
 	rebind(KeymapsFrontendContribution).to(TabbedKeymapsFrontendContribution).inSingletonScope();

@@ -302,6 +302,10 @@ export class ContextMenuConfigEditor extends React.Component<ContextMenuConfigEd
 		const choices = this.getAddChoices();
 		const query = this.currentFilter.trim().toLocaleLowerCase();
 		const shownEntries = query ? this.filterMenuEntries(entries, query) : entries;
+		if (query && this.selectedKey !== undefined && !this.findLocation(shownEntries, this.selectedKey)) {
+			// Items hidden by the search cannot stay selected, so the toolbar never acts on a row that is not shown.
+			this.selectedKey = undefined;
+		}
 		return (
 			<div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%', minHeight: 0 }}>
 				<div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '0 0 auto' }}>

@@ -11,10 +11,9 @@ class TheiaIde < Formula
 	desc 'Cloud and desktop IDE based on the Eclipse Theia platform'
 	homepage 'https://theia-ide.org/'
 	url 'https://github.com/eclipse-theia/theia-ide.git',
-		tag: 'v1.75.0',
-		revision: '9145abe093659217ef2967cc2955abdc37c16408'
+		tag: "v1.77.0",
+		revision: "93b8b1375b27e2455816993a8b3c3c0718bc960f"
 	license 'MIT'
-	revision 8
 
 	livecheck do
 		url :stable

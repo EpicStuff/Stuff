@@ -1,8 +1,8 @@
 class Zapret2 < Formula
 	desc 'Anti DPI software for circumventing deep packet inspection'
 	homepage 'https://github.com/bol-van/zapret2'
-	url 'https://github.com/bol-van/zapret2/releases/download/v1.0.5.2/zapret2-v1.0.5.2.tar.gz'
-	sha256 'fb3bcf69e7d86b9fa2d60bd53c956ac06d9dcc3adf9392afd84865f1d94b1158'
+	url "https://github.com/bol-van/zapret2/releases/download/v1.0.8/zapret2-v1.0.8.tar.gz"
+	sha256 "fbd2c39941eea436dce5df4ab51fd19163f31d6b6b49131195400cc552fe77ff"
 	license 'MIT'
 
 	depends_on :linux

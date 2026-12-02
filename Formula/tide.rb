@@ -1,8 +1,8 @@
 class Tide < Formula
 	desc 'Ultimate Fish prompt'
 	homepage 'https://github.com/IlanCosman/tide'
-	url 'https://github.com/IlanCosman/tide/archive/refs/tags/v6.2.0.tar.gz'
-	sha256 'c5d229d9d918043739aac93581ac96f00b6f31185b7df1c9864401bcbb69f3bc'
+	url "https://github.com/IlanCosman/tide/archive/refs/tags/v6.2.1.tar.gz"
+	sha256 "962f2ba69344aa7d247a8387bd94e4b4c279d79822f458fb25e869ee25a5094f"
 	license 'MIT'
 	head 'https://github.com/IlanCosman/tide.git', branch: 'main'
 

@@ -1,8 +1,8 @@
 class PayRespects < Formula
 	desc 'Command suggestions, command not found, and thefuck replacement written in Rust'
 	homepage 'https://codeberg.org/iff/pay-respects'
-	url 'https://github.com/iffse/pay-respects/releases/download/v0.8.8/pay-respects-0.8.8-x86_64-unknown-linux-musl.tar.zst'
-	sha256 '20bb89e9fa114b20ce78b57ece77134e79e314fd0d5086e9695c0de7f98ccaaf'
+	url "https://github.com/iffse/pay-respects/releases/download/v0.9.0/pay-respects-0.9.0-x86_64-unknown-linux-musl.tar.zst"
+	sha256 "8e174ce71ddbcd09492556d74c2b6bb2e867643ff26fd410a0fbdc9cfcdd5931"
 	license 'AGPL-3.0-or-later'
 
 	depends_on :linux

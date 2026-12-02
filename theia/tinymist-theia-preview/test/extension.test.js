@@ -1,13 +1,12 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const net = require('node:net');
 const test = require('node:test');
 const vm = require('node:vm');
 
-test('keeps two Typst previews independent and cleans up their Tinymist tasks', async () => {
-	const panels = [];
-	const commands = [];
-	const vscode = {
+function createVscode(panels, commands) {
+	return {
 		ViewColumn: {Beside: 2},
 		extensions: {getExtension: () => ({packageJSON: {version: '0.15.10'}})},
 		window: {
@@ -32,13 +31,25 @@ test('keeps two Typst previews independent and cleans up their Tinymist tasks', 
 			}
 		}
 	};
+}
+
+function loadExtension(vscode, timers) {
 	const module = {exports: {}};
 	vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'extension.js'), 'utf8'), {
 		module,
 		require: name => name === 'vscode' ? vscode : require(name),
-		console
+		console,
+		...timers
 	});
-	const previewer = module.exports.activate().providePreviewer();
+	return module.exports;
+}
+
+test('keeps two Typst previews independent and cleans up their Tinymist tasks', async () => {
+	const panels = [];
+	const commands = [];
+	const vscode = createVscode(panels, commands);
+	const extension = loadExtension(vscode, {setInterval: () => 1, clearInterval: () => {}});
+	const previewer = extension.activate().providePreviewer();
 	const first = {
 		taskId: 'first', documentUri: 'file:///tmp/first.typ',
 		documentPath: '/tmp/first.typ', staticServerPort: 34501
@@ -88,11 +99,48 @@ test('keeps two Typst previews independent and cleans up their Tinymist tasks', 
 		['tinymist.doDisposePreview', 'first-reopened']
 	]);
 
-	await module.exports.deactivate();
+	await extension.deactivate();
 	assert.equal(panels[3].disposed, true);
 	assert.deepEqual(commands, [
 		['tinymist.doDisposePreview', 'first'],
 		['tinymist.doDisposePreview', 'first-reopened'],
 		['tinymist.doDisposePreview', 'first-again']
 	]);
+});
+
+test('closes previews whose Tinymist server has stopped', async () => {
+	const panels = [];
+	const commands = [];
+	const intervals = [];
+	const extension = loadExtension(createVscode(panels, commands), {
+		setInterval: callback => intervals.push(callback),
+		clearInterval: () => {}
+	});
+	const previewer = extension.activate().providePreviewer();
+	const listen = () => new Promise(resolve => {
+		const server = net.createServer().listen(0, '127.0.0.1', () => resolve(server));
+	});
+	const running = await listen();
+	const stopped = await listen();
+	const stoppedPort = stopped.address().port;
+	await new Promise(resolve => stopped.close(resolve));
+
+	previewer.handlePreview({
+		taskId: 'running', documentUri: 'file:///tmp/running.typ',
+		documentPath: '/tmp/running.typ', staticServerPort: running.address().port
+	});
+	previewer.handlePreview({
+		taskId: 'stopped', documentUri: 'file:///tmp/stopped.typ',
+		documentPath: '/tmp/stopped.typ', staticServerPort: stoppedPort
+	});
+	assert.equal(intervals.length, 1);
+
+	intervals[0]();
+	await new Promise(resolve => setTimeout(resolve, 100));
+	assert.equal(panels[0].disposed, false);
+	assert.equal(panels[1].disposed, true);
+	assert.deepEqual(commands, [['tinymist.doDisposePreview', 'stopped']]);
+
+	running.close();
+	await extension.deactivate();
 });

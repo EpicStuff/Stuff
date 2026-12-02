@@ -1,9 +1,31 @@
+const net = require('net');
 const path = require('path');
 const vscode = require('vscode');
 
 const TINYMIST_EXTENSION_ID = 'myriad-dreamin.tinymist';
 
 const panels = new Map();
+let serverCheck;
+
+function isListening(port) {
+	return new Promise(resolve => {
+		const socket = net.connect({host: '127.0.0.1', port});
+		socket.once('connect', () => {
+			socket.destroy();
+			resolve(true);
+		});
+		socket.once('error', () => resolve(false));
+	});
+}
+
+function checkPreviewServers() {
+	for (const entry of panels.values()) {
+		void isListening(entry.port).then(listening => {
+			// Tinymist does not close its previews when its server restarts, so close panels whose server is gone.
+			if (!listening) entry.panel.dispose();
+		});
+	}
+}
 
 function activate() {
 	return {
@@ -31,10 +53,15 @@ function activate() {
 						vscode.ViewColumn.Beside,
 						{enableScripts: true, retainContextWhenHidden: true}
 					);
-					const entry = {panel, taskId: task.taskId, disposing: false};
+					const entry = {panel, port, taskId: task.taskId, disposing: false};
 					panels.set(task.documentUri, entry);
+					serverCheck ??= setInterval(checkPreviewServers, 2000);
 					panel.onDidDispose(() => {
 						if (panels.get(task.documentUri) === entry) panels.delete(task.documentUri);
+						if (!panels.size) {
+							clearInterval(serverCheck);
+							serverCheck = undefined;
+						}
 						if (!entry.disposing) {
 							void vscode.commands.executeCommand('tinymist.doDisposePreview', {taskId: entry.taskId})
 								.catch(error => console.error('Could not stop Tinymist preview:', error));
@@ -71,6 +98,8 @@ iframe { display: block; background: white; }
 }
 
 async function deactivate() {
+	clearInterval(serverCheck);
+	serverCheck = undefined;
 	for (const entry of [...panels.values()]) {
 		entry.disposing = true;
 		entry.panel.dispose();

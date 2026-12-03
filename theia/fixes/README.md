@@ -10,6 +10,10 @@ Only `file:` source editors are affected. Notebook cell input folding is handled
 
 The package is automatically discovered as a native extension by the existing `HOMEBREW_THEIA_EXTENSIONS` directory scan. Requires `@theia/core`, `@theia/editor`, and `@theia/monaco` from the host Theia installation.
 
+## Save failures and Retry as Sudo
+
+On Linux, failed local text file saves display an error rather than only logging it. Permission failures offer **Retry as Sudo**, which invokes the existing Polkit authentication agent through `pkexec` only after you select the action. The retry uses the file's original text encoding, preserves existing ownership and permissions, and refuses to overwrite a file whose modification time has changed since it was opened. The original buffer stays unsaved if authorization is cancelled or writing fails. If closing a tab triggers a failed save, a separate confirmation offers **Don't Save** or **Keep Open** rather than silently refusing to close. The operation is limited to regular local files and does not elevate the entire editor.
+
 ## Hot Exit
 
 Unsaved `file:` and `untitled:` Monaco text editor contents are backed up as separate JSON files under the Electron user data directory at `hot-exit-backups/`. The original files are not modified by the backup process. On reopening a workspace, backed up editors are reopened with their changes still unsaved. The backup is deleted after a successful save or when an editor is explicitly closed.

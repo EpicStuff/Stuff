@@ -5,8 +5,15 @@ import { HotExitBackupService, HotExitBackupServicePath } from '../common/hot-ex
 import { HotExitBackupServiceImpl } from './hot-exit-backup-service';
 import { DraggableWindowPlacementPath, DraggableWindowPlacementService } from '../common/window-placement-protocol';
 import { DraggableWindowPlacementServiceImpl } from './draggable-window-placement-service';
+import { ElevatedSaveService, ElevatedSaveServicePath } from '../common/elevated-save-protocol';
+import { ElevatedSaveServiceImpl } from './elevated-save-service';
 
 export default new ContainerModule(bind => {
+	bind(ElevatedSaveServiceImpl).toSelf().inSingletonScope();
+	bind(ElectronConnectionHandler).toDynamicValue(context =>
+		new RpcConnectionHandler<ElevatedSaveService>(ElevatedSaveServicePath, () => context.container.get(ElevatedSaveServiceImpl))
+	).inSingletonScope();
+
 	bind(HotExitBackupServiceImpl).toSelf().inSingletonScope();
 	bind(ElectronConnectionHandler).toDynamicValue(context =>
 		new RpcConnectionHandler<HotExitBackupService>(HotExitBackupServicePath, () => context.container.get(HotExitBackupServiceImpl))

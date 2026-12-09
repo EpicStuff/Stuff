@@ -17,6 +17,12 @@ import { HotExitBackupService, HotExitBackupServicePath } from '../common/hot-ex
 import { HotExitCommonFrontendContribution } from './hot-exit-common-frontend-contribution';
 import { HotExitContribution } from './hot-exit-contribution';
 import { CompareOnConflictFileResourceResolver } from './save-conflict-resolver';
+import { ElevatedSaveMonacoTextModelService } from './elevated-save-model';
+import { ElevatedFilesystemSaveableService } from './elevated-saveable-service';
+import { ElevatedSaveService, ElevatedSaveServicePath } from '../common/elevated-save-protocol';
+import { MonacoTextModelService } from '@theia/monaco/lib/browser/monaco-text-model-service';
+import { SaveableService } from '@theia/core/lib/browser/saveable-service';
+import { FilesystemSaveableService } from '@theia/filesystem/lib/browser/filesystem-saveable-service';
 import { FileResourceResolver } from '@theia/filesystem/lib/browser/file-resource';
 import { VSCodeWordWrapNavigationContribution } from './vscode-word-wrap-navigation';
 import { VSCodeDiffPreviewManager } from './vscode-diff-preview-manager';
@@ -30,7 +36,17 @@ import { DraggableWindowPlacementPath, DraggableWindowPlacementService } from '.
 import { CursorPositionedSecondaryWindowService } from '../electron-browser/cursor-positioned-secondary-window-service';
 import { SharedViewContainer, SharedWorkbenchLayout, SharedWorkbenchLayoutRestorer } from './shared-workbench-layout';
 
+import { MonacoTextmateService, TextmateRegistry } from '@theia/monaco/lib/browser/textmate';
+import { PluginContributionHandler } from '@theia/plugin-ext/lib/main/browser/plugin-contribution-handler';
+import { VSCodeTextmateRegistry } from './vscode-textmate-registry';
+import { VSCodeTextmateService } from './vscode-textmate-service';
+import { VSCodeGrammarContributionHandler } from './vscode-grammar-contribution-handler';
+
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
+	rebind(TextmateRegistry).to(VSCodeTextmateRegistry).inSingletonScope();
+	rebind(MonacoTextmateService).to(VSCodeTextmateService).inSingletonScope();
+	rebind(PluginContributionHandler).to(VSCodeGrammarContributionHandler).inSingletonScope();
+
 	bind(SharedWorkbenchLayout).toSelf().inSingletonScope();
 	bind(FrontendApplicationContribution).toService(SharedWorkbenchLayout);
 	rebind(ShellLayoutRestorer).to(SharedWorkbenchLayoutRestorer).inSingletonScope();
@@ -52,6 +68,10 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
 	bind(FrontendApplicationContribution).toService(HotExitContribution);
 	rebind(CommonFrontendContribution).to(HotExitCommonFrontendContribution).inSingletonScope();
 	rebind(FileResourceResolver).to(CompareOnConflictFileResourceResolver).inSingletonScope();
+	bind(ElevatedSaveService).toDynamicValue(context => ElectronIpcConnectionProvider.createProxy(context.container, ElevatedSaveServicePath)).inSingletonScope();
+	rebind(MonacoTextModelService).to(ElevatedSaveMonacoTextModelService).inSingletonScope();
+	rebind(FilesystemSaveableService).to(ElevatedFilesystemSaveableService).inSingletonScope();
+	rebind(SaveableService).toService(FilesystemSaveableService);
 	rebind(EditorNavigationContribution).to(VSCodeWordWrapNavigationContribution).inSingletonScope();
 	rebind(EditorPreviewManager).to(VSCodeDiffPreviewManager).inSingletonScope();
 	rebind(KeymapsFrontendContribution).to(TabbedKeymapsFrontendContribution).inSingletonScope();

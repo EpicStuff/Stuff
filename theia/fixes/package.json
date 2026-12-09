@@ -1,7 +1,7 @@
 {
 	"name": "theia-fixes",
-	"version": "0.3.2",
-	"description": "Native Eclipse Theia fixes including draggable editor windows, persistent source code folding, Hot Exit, triple click line selection, VS Code style word wrap toggling, diff preview tabs and swapping, natural Explorer sorting, Keyboard Shortcuts improvements and a shared workbench layout.",
+	"version": "0.3.3",
+	"description": "Native Eclipse Theia fixes including draggable editor windows, persistent source code folding, Hot Exit, triple click line selection, VS Code style word wrap toggling, diff preview tabs and swapping, natural Explorer sorting, Keyboard Shortcuts improvements, a shared workbench layout and deterministic TextMate grammar precedence.",
 	"engines": {
 		"node": ">=24"
 	},
@@ -28,7 +28,8 @@
 		"@theia/filesystem": ">=1.75.0 <2.0.0",
 		"@theia/navigator": ">=1.75.0 <2.0.0",
 		"@theia/keymaps": ">=1.75.0 <2.0.0",
-		"@theia/secondary-window": ">=1.75.0 <2.0.0"
+		"@theia/secondary-window": ">=1.75.0 <2.0.0",
+		"@theia/plugin-ext": ">=1.75.0 <2.0.0"
 	},
 	"devDependencies": {
 		"typescript": "~5.9.3"

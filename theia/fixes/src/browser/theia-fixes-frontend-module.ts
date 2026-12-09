@@ -36,7 +36,17 @@ import { DraggableWindowPlacementPath, DraggableWindowPlacementService } from '.
 import { CursorPositionedSecondaryWindowService } from '../electron-browser/cursor-positioned-secondary-window-service';
 import { SharedViewContainer, SharedWorkbenchLayout, SharedWorkbenchLayoutRestorer } from './shared-workbench-layout';
 
+import { MonacoTextmateService, TextmateRegistry } from '@theia/monaco/lib/browser/textmate';
+import { PluginContributionHandler } from '@theia/plugin-ext/lib/main/browser/plugin-contribution-handler';
+import { VSCodeTextmateRegistry } from './vscode-textmate-registry';
+import { VSCodeTextmateService } from './vscode-textmate-service';
+import { VSCodeGrammarContributionHandler } from './vscode-grammar-contribution-handler';
+
 export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
+	rebind(TextmateRegistry).to(VSCodeTextmateRegistry).inSingletonScope();
+	rebind(MonacoTextmateService).to(VSCodeTextmateService).inSingletonScope();
+	rebind(PluginContributionHandler).to(VSCodeGrammarContributionHandler).inSingletonScope();
+
 	bind(SharedWorkbenchLayout).toSelf().inSingletonScope();
 	bind(FrontendApplicationContribution).toService(SharedWorkbenchLayout);
 	rebind(ShellLayoutRestorer).to(SharedWorkbenchLayoutRestorer).inSingletonScope();

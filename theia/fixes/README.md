@@ -79,3 +79,14 @@ Before extraction, the Electron main process reads the current cursor screen pos
 This intentionally uses Theia's existing `SecondaryWindowHandler` and secondary window implementation. It does not start another frontend or backend process.
 
 Theia currently disables drag and drop inside secondary window dock panels. This extension leaves that upstream restriction in place, so it supports dragging tabs out of normal Theia dock panels into a new secondary window, but does not yet support dragging tabs between secondary windows.
+
+
+## VS Code grammar precedence
+
+Installed extensions override built-in TextMate grammars, regardless of the asynchronous plugin resolution order. Development extensions take precedence over installed extensions. Within a group, extension folder names determine precedence, matching VS Code. Grammar providers, language mappings and grammar configurations all use this order; removing the winning contribution restores the next one.
+
+Theia's grammar registry and tokenizer service are replaced via native frontend bindings. Grammar registration keeps Theia's deferred language mapping, and changes rebuild the TextMate registry and reactivate previously requested languages, including embedded languages. Non-grammar plugin contributions remain handled by Theia itself.
+
+This addresses the conflict between vscode.yaml and the tab-indented YAML fork (vscode-taml) without changing YAML file associations or disabling the built-in Docker Compose language. Both YAML and Compose remain registered; if they share a scope, they share the winning grammar, as in VS Code.
+
+Based on Theia v1.75.0's PluginContributionHandler and MonacoTextmateService, and VS Code's extensionDescriptionRegistry and textMateTokenizationFeatureImpl. Build and restart the host application to enable the native fix. The included unit tests exercise precedence and removal; host compilation and interactive tokenizer testing are also required.

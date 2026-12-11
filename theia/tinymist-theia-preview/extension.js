@@ -76,7 +76,7 @@ function activate() {
 <meta name='viewport' content='width=device-width, initial-scale=1.0'>
 <meta http-equiv='Content-Security-Policy' content="default-src 'none'; frame-src ${url}; style-src 'unsafe-inline';">
 <style>
-html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; overflow: hidden; }
+html, body, iframe { width: 100%; height: 100%; margin: 0; padding: 0; border: 0; overflow: hidden; }
 iframe { display: block; background: white; }
 </style>
 </head>

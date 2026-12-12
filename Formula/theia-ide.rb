@@ -23,6 +23,7 @@ class TheiaIde < Formula
 
 	depends_on :linux
 	depends_on 'epic/stuff/xdg-data-loader'
+	depends_on 'shared-mime-info'
 	ensure_build_dep 'node@24', command: 'node', minimum_version: '24'
 	ensure_build_dep 'yarn', command: 'yarn', minimum_version: '1.7', version_below: '2'
 	ensure_build_dep 'python@3.14', command: 'python3'
@@ -65,6 +66,7 @@ class TheiaIde < Formula
 		system 'yarn', 'electron', 'build:prod'
 		install_bundled_plugins(cache_root)
 		install_local_vscode_extensions
+		prepare_desktop_entry
 		system 'yarn', 'electron', 'package:preview'
 
 		app_dir = buildpath.glob('applications/electron/dist/linux*-unpacked').find(&:directory?)
@@ -76,11 +78,29 @@ class TheiaIde < Formula
 		libexec.install app_dir.children
 		install_cli_launcher
 		install_desktop_entry
+		install_workspace_mime_types
+	end
+
+	def post_install
+		system Formula['shared-mime-info'].opt_bin/'update-mime-database', HOMEBREW_PREFIX/'share/mime'
 	end
 
 	test do
 		assert_match version.to_s, shell_output("#{bin}/theia --version")
 		assert_predicate libexec/'theia-ide-electron-app.bin', :executable?
+		desktop = (share/'applications/theia-ide-electron-app.desktop').read
+		mime_types = desktop[/^MimeType=(.*)$/, 1].to_s.split(';')
+		%w[inode/directory text/plain application/x-theia-workspace application/x-code-workspace].each do |mime_type|
+			assert_includes mime_types, mime_type
+		end
+
+		mime_dir = testpath/'mime'
+		(mime_dir/'packages').mkpath
+		cp share/'mime/packages/theia-workspace.xml', mime_dir/'packages'
+		system Formula['shared-mime-info'].opt_bin/'update-mime-database', mime_dir
+		globs = (mime_dir/'globs2').read
+		assert_match 'application/x-theia-workspace:*.theia-workspace', globs
+		assert_match 'application/x-code-workspace:*.code-workspace', globs
 	end
 
 	private
@@ -138,63 +158,37 @@ class TheiaIde < Formula
 		chmod 0755, bin/'theia'
 	end
 
-	def install_desktop_entry
-		desktop_dir = buildpath/'desktop-entry'
-		desktop_dir.mkpath
-		script = buildpath/'generate-desktop-entry.cjs'
-		script.write <<~JS
-			const fs = require('fs/promises');
-			const os = require('os');
-			const path = require('path');
-			const { build } = require('electron-builder');
+	def prepare_desktop_entry
+		hook = buildpath/'applications/electron/scripts/after-pack.js'
+		File.open(hook, 'a') do |file|
+			file.write <<~'JS'
 
-			async function main() {
-				const projectDir = process.argv[2];
-				const outputDir = process.argv[3];
-				const prepackaged = await fs.mkdtemp(path.join(os.tmpdir(), 'theia-desktop-'));
-
-				try {
-					await fs.mkdir(path.join(prepackaged, 'resources'), { recursive: true });
-					let generated = false;
-
-					await build({
-						projectDir,
-						linux: ['deb'],
-						prepackaged,
-						publish: 'never',
-						config: {
-							afterPack: null
-						},
-						effectiveOptionComputed: async value => {
-							const [args, desktopFilePath] = value;
-							const mapping = args.find(arg => typeof arg === 'string' && arg.includes('=/usr/share/applications/'));
-							const match = mapping?.match(/=\\/usr\\/share\\/applications\\/([^/]+\\.desktop)$/);
-							if (!match || typeof desktopFilePath !== 'string') {
-								throw new Error('Electron Builder did not expose the generated desktop entry');
-							}
-
-							await fs.copyFile(desktopFilePath, path.join(outputDir, match[1]));
-							generated = true;
-							return true;
-						}
-					});
-
-					if (!generated) {
-						throw new Error('Electron Builder did not generate a desktop entry');
+				// Generate Homebrew's desktop entry during the existing directory build.
+				const upstreamAfterPack = exports.default;
+				exports.default = async function (context) {
+					await upstreamAfterPack(context);
+					if (context.electronPlatformName !== 'linux') {
+						return;
 					}
-				} finally {
-					await fs.rm(prepackaged, { recursive: true, force: true });
-				}
-			}
 
-			main().catch(error => {
-				console.error(error);
-				process.exitCode = 1;
-			});
-		JS
+					try {
+						const builderRequire = require('module').createRequire(require.resolve('electron-builder'));
+						const { LinuxTargetHelper } = builderRequire('app-builder-lib/out/targets/LinuxTargetHelper');
+						const helper = new LinuxTargetHelper(context.packager);
+						const destination = path.join(context.outDir, 'homebrew-desktop-entry', helper.getDesktopFileName() + '.desktop');
+						await helper.writeDesktopEntry(context.packager.platformSpecificBuildOptions, undefined, destination);
+					} catch (error) {
+						console.warn('Could not generate the Homebrew desktop entry:', error);
+					}
+				};
+			JS
+		end
+	end
+
+	def install_desktop_entry
+		desktop_dir = buildpath/'applications/electron/dist/homebrew-desktop-entry'
 
 		begin
-			system 'node', script, buildpath/'applications/electron', desktop_dir
 			desktop_files = desktop_dir.glob('*.desktop')
 			raise 'Electron Builder generated an unexpected number of desktop entries' unless desktop_files.length == 1
 
@@ -218,6 +212,14 @@ class TheiaIde < Formula
 			icon_file = "#{icon_name}.png"
 			icon_path = opt_share/'icons'/icon_file
 			contents = contents.sub(/^Icon=.*$/, "Icon=#{icon_path}")
+			mime_types = contents[/^MimeType=(.*)$/, 1]
+			additional_mime_types = %w[text/plain application/x-theia-workspace application/x-code-workspace]
+			mime_entry = "MimeType=#{(mime_types.to_s.split(';') + additional_mime_types).reject(&:empty?).uniq.join(';')};"
+			if mime_types
+				contents = contents.sub(/^MimeType=.*$/, mime_entry)
+			else
+				contents = contents.sub(/^\[Desktop Entry\]$/, "[Desktop Entry]\n#{mime_entry}")
+			end
 			desktop_file.atomic_write(contents)
 
 			(share/'icons').install icon_source => icon_file
@@ -225,6 +227,24 @@ class TheiaIde < Formula
 		rescue StandardError => e
 			opoo "Could not generate Theia desktop entry with Electron Builder; continuing without desktop integration: #{e.message}"
 		end
+	end
+
+	def install_workspace_mime_types
+		(share/'mime/packages/theia-workspace.xml').write <<~XML
+			<?xml version="1.0" encoding="UTF-8"?>
+			<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+				<mime-type type="application/x-theia-workspace">
+					<comment>Theia Workspace</comment>
+					<sub-class-of type="application/json"/>
+					<glob pattern="*.theia-workspace"/>
+				</mime-type>
+				<mime-type type="application/x-code-workspace">
+					<comment>VS Code Workspace</comment>
+					<sub-class-of type="application/json"/>
+					<glob pattern="*.code-workspace"/>
+				</mime-type>
+			</mime-info>
+		XML
 	end
 
 	# Runs after the plugin cache is stored, so local VS Code extensions are never cached as downloaded plugins.

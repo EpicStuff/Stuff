@@ -23,6 +23,7 @@ class TheiaIde < Formula
 
 	depends_on :linux
 	depends_on 'epic/stuff/xdg-data-loader'
+	depends_on 'shared-mime-info'
 	ensure_build_dep 'node@24', command: 'node', minimum_version: '24'
 	ensure_build_dep 'yarn', command: 'yarn', minimum_version: '1.7', version_below: '2'
 	ensure_build_dep 'python@3.14', command: 'python3'
@@ -77,6 +78,11 @@ class TheiaIde < Formula
 		libexec.install app_dir.children
 		install_cli_launcher
 		install_desktop_entry
+		install_workspace_mime_types
+	end
+
+	def post_install
+		system Formula['shared-mime-info'].opt_bin/'update-mime-database', HOMEBREW_PREFIX/'share/mime'
 	end
 
 	test do
@@ -87,6 +93,14 @@ class TheiaIde < Formula
 		%w[inode/directory text/plain application/x-theia-workspace application/x-code-workspace].each do |mime_type|
 			assert_includes mime_types, mime_type
 		end
+
+		mime_dir = testpath/'mime'
+		(mime_dir/'packages').mkpath
+		cp share/'mime/packages/theia-workspace.xml', mime_dir/'packages'
+		system Formula['shared-mime-info'].opt_bin/'update-mime-database', mime_dir
+		globs = (mime_dir/'globs2').read
+		assert_match 'application/x-theia-workspace:*.theia-workspace', globs
+		assert_match 'application/x-code-workspace:*.code-workspace', globs
 	end
 
 	private
@@ -213,6 +227,24 @@ class TheiaIde < Formula
 		rescue StandardError => e
 			opoo "Could not generate Theia desktop entry with Electron Builder; continuing without desktop integration: #{e.message}"
 		end
+	end
+
+	def install_workspace_mime_types
+		(share/'mime/packages/theia-workspace.xml').write <<~XML
+			<?xml version="1.0" encoding="UTF-8"?>
+			<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+				<mime-type type="application/x-theia-workspace">
+					<comment>Theia Workspace</comment>
+					<sub-class-of type="application/json"/>
+					<glob pattern="*.theia-workspace"/>
+				</mime-type>
+				<mime-type type="application/x-code-workspace">
+					<comment>VS Code Workspace</comment>
+					<sub-class-of type="application/json"/>
+					<glob pattern="*.code-workspace"/>
+				</mime-type>
+			</mime-info>
+		XML
 	end
 
 	# Runs after the plugin cache is stored, so local VS Code extensions are never cached as downloaded plugins.

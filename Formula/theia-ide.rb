@@ -65,6 +65,7 @@ class TheiaIde < Formula
 		system 'yarn', 'electron', 'build:prod'
 		install_bundled_plugins(cache_root)
 		install_local_vscode_extensions
+		prepare_desktop_entry
 		system 'yarn', 'electron', 'package:preview'
 
 		app_dir = buildpath.glob('applications/electron/dist/linux*-unpacked').find(&:directory?)
@@ -81,6 +82,7 @@ class TheiaIde < Formula
 	test do
 		assert_match version.to_s, shell_output("#{bin}/theia --version")
 		assert_predicate libexec/'theia-ide-electron-app.bin', :executable?
+		assert_match(/(?:^MimeType=|;)text\/plain;/, (share/'applications/theia-ide-electron-app.desktop').read)
 	end
 
 	private
@@ -138,63 +140,37 @@ class TheiaIde < Formula
 		chmod 0755, bin/'theia'
 	end
 
-	def install_desktop_entry
-		desktop_dir = buildpath/'desktop-entry'
-		desktop_dir.mkpath
-		script = buildpath/'generate-desktop-entry.cjs'
-		script.write <<~JS
-			const fs = require('fs/promises');
-			const os = require('os');
-			const path = require('path');
-			const { build } = require('electron-builder');
+	def prepare_desktop_entry
+		hook = buildpath/'applications/electron/scripts/after-pack.js'
+		File.open(hook, 'a') do |file|
+			file.write <<~'JS'
 
-			async function main() {
-				const projectDir = process.argv[2];
-				const outputDir = process.argv[3];
-				const prepackaged = await fs.mkdtemp(path.join(os.tmpdir(), 'theia-desktop-'));
-
-				try {
-					await fs.mkdir(path.join(prepackaged, 'resources'), { recursive: true });
-					let generated = false;
-
-					await build({
-						projectDir,
-						linux: ['deb'],
-						prepackaged,
-						publish: 'never',
-						config: {
-							afterPack: null
-						},
-						effectiveOptionComputed: async value => {
-							const [args, desktopFilePath] = value;
-							const mapping = args.find(arg => typeof arg === 'string' && arg.includes('=/usr/share/applications/'));
-							const match = mapping?.match(/=\\/usr\\/share\\/applications\\/([^/]+\\.desktop)$/);
-							if (!match || typeof desktopFilePath !== 'string') {
-								throw new Error('Electron Builder did not expose the generated desktop entry');
-							}
-
-							await fs.copyFile(desktopFilePath, path.join(outputDir, match[1]));
-							generated = true;
-							return true;
-						}
-					});
-
-					if (!generated) {
-						throw new Error('Electron Builder did not generate a desktop entry');
+				// Generate Homebrew's desktop entry during the existing directory build.
+				const upstreamAfterPack = exports.default;
+				exports.default = async function (context) {
+					await upstreamAfterPack(context);
+					if (context.electronPlatformName !== 'linux') {
+						return;
 					}
-				} finally {
-					await fs.rm(prepackaged, { recursive: true, force: true });
-				}
-			}
 
-			main().catch(error => {
-				console.error(error);
-				process.exitCode = 1;
-			});
-		JS
+					try {
+						const builderRequire = require('module').createRequire(require.resolve('electron-builder'));
+						const { LinuxTargetHelper } = builderRequire('app-builder-lib/out/targets/LinuxTargetHelper');
+						const helper = new LinuxTargetHelper(context.packager);
+						const destination = path.join(context.outDir, 'homebrew-desktop-entry', helper.getDesktopFileName() + '.desktop');
+						await helper.writeDesktopEntry(context.packager.platformSpecificBuildOptions, undefined, destination);
+					} catch (error) {
+						console.warn('Could not generate the Homebrew desktop entry:', error);
+					}
+				};
+			JS
+		end
+	end
+
+	def install_desktop_entry
+		desktop_dir = buildpath/'applications/electron/dist/homebrew-desktop-entry'
 
 		begin
-			system 'node', script, buildpath/'applications/electron', desktop_dir
 			desktop_files = desktop_dir.glob('*.desktop')
 			raise 'Electron Builder generated an unexpected number of desktop entries' unless desktop_files.length == 1
 
@@ -218,6 +194,13 @@ class TheiaIde < Formula
 			icon_file = "#{icon_name}.png"
 			icon_path = opt_share/'icons'/icon_file
 			contents = contents.sub(/^Icon=.*$/, "Icon=#{icon_path}")
+			mime_types = contents[/^MimeType=(.*)$/, 1]
+			if mime_types
+				mime_types = (mime_types.split(';') + ['text/plain']).reject(&:empty?).uniq
+				contents = contents.sub(/^MimeType=.*$/, "MimeType=#{mime_types.join(';')};")
+			else
+				contents = contents.sub(/^\[Desktop Entry\]$/, "[Desktop Entry]\nMimeType=text/plain;")
+			end
 			desktop_file.atomic_write(contents)
 
 			(share/'icons').install icon_source => icon_file

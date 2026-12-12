@@ -82,7 +82,11 @@ class TheiaIde < Formula
 	test do
 		assert_match version.to_s, shell_output("#{bin}/theia --version")
 		assert_predicate libexec/'theia-ide-electron-app.bin', :executable?
-		assert_match(/(?:^MimeType=|;)text\/plain;/, (share/'applications/theia-ide-electron-app.desktop').read)
+		desktop = (share/'applications/theia-ide-electron-app.desktop').read
+		mime_types = desktop[/^MimeType=(.*)$/, 1].to_s.split(';')
+		%w[inode/directory text/plain application/x-theia-workspace application/x-code-workspace].each do |mime_type|
+			assert_includes mime_types, mime_type
+		end
 	end
 
 	private
@@ -195,11 +199,12 @@ class TheiaIde < Formula
 			icon_path = opt_share/'icons'/icon_file
 			contents = contents.sub(/^Icon=.*$/, "Icon=#{icon_path}")
 			mime_types = contents[/^MimeType=(.*)$/, 1]
+			additional_mime_types = %w[text/plain application/x-theia-workspace application/x-code-workspace]
+			mime_entry = "MimeType=#{(mime_types.to_s.split(';') + additional_mime_types).reject(&:empty?).uniq.join(';')};"
 			if mime_types
-				mime_types = (mime_types.split(';') + ['text/plain']).reject(&:empty?).uniq
-				contents = contents.sub(/^MimeType=.*$/, "MimeType=#{mime_types.join(';')};")
+				contents = contents.sub(/^MimeType=.*$/, mime_entry)
 			else
-				contents = contents.sub(/^\[Desktop Entry\]$/, "[Desktop Entry]\nMimeType=text/plain;")
+				contents = contents.sub(/^\[Desktop Entry\]$/, "[Desktop Entry]\n#{mime_entry}")
 			end
 			desktop_file.atomic_write(contents)
 

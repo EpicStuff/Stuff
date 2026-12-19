@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         ChatGPT Partial Math Copy
 // @namespace    https://github.com/EpicStuff/Stuff
-// @version      0.6.0
-// @description  Select parts of KaTeX equations and copy LaTeX fragments, with Unicode fallback.
+// @version      0.7.0
+// @description  Select parts of KaTeX equations and copy LaTeX fragments, using MathML with Unicode symbols.
 // @match        https://chatgpt.com/*
 // @match        https://chat.openai.com/*
 // @updateURL    https://raw.githubusercontent.com/EpicStuff/Stuff/main/chatgpt/partial-math-copy.user.js
@@ -28,23 +28,10 @@
 	if (document.documentElement) attachStyle();
 	else document.addEventListener('DOMContentLoaded', attachStyle, {once: true});
 
-	const normalize = value => (value ?? '').normalize('NFKC').replace(/[\s\u200b-\u200d\ufeff]/g, '').replace(/−/g, '-').replace(/[⋅·]/g, '·').replace(/[∣|]/g, '|');
+	const normalize = value => (value ?? '').normalize('NFKC').replace(/[\s\u200b-\u200d\u2060-\u2064\ufeff]/g, '').replace(/−/g, '-').replace(/[⋅·]/g, '·').replace(/[∣|]/g, '|');
 	const elementOf = node => node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
 	const leafTags = new Set(['mi', 'mn', 'mo', 'mtext', 'ms']);
-	const symbols = {
-		alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ϵ', varepsilon: 'ε',
-		zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
-		lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', rho: 'ρ', sigma: 'σ',
-		tau: 'τ', phi: 'ϕ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
-		Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ',
-		cdot: '·', times: '×', div: '÷', leq: '≤', geq: '≥', neq: '≠',
-		pm: '±', infty: '∞', sum: '∑', prod: '∏', int: '∫',
-		partial: '∂', nabla: '∇', cdots: '⋯', ldots: '…',
-		land: '∧', wedge: '∧', lor: '∨', vee: '∨', mid: '|', vert: '|', lvert: '|', rvert: '|',
-		sin: 'sin', cos: 'cos', tan: 'tan', ln: 'ln', log: 'log', exp: 'exp'
-	};
-
-	// KaTeX positions fraction pieces visually but stores the denominator before the numerator.
+		// KaTeX positions fraction pieces visually but stores the denominator before the numerator.
 	// Reorder only the positioned children so visual rendering stays unchanged.
 	function reorderFractions(root) {
 		const fractions = [];
@@ -74,53 +61,28 @@
 	if (document.documentElement) observeFractions();
 	else document.addEventListener('DOMContentLoaded', observeFractions, {once: true});
 
-	function sourceMatch(source, selected) {
-		const target = normalize(selected);
-		if (!target) return null;
-		const atoms = [];
-		for (const token of source.matchAll(/\\[a-zA-Z]+|\\[^a-zA-Z]|[{}_^]|[^]/g)) {
-			const raw = token[0];
-			const glyph = raw.startsWith('\\') ? (symbols[raw.slice(1)] ?? '') : (/[{}_^ \t\n]/.test(raw) ? '' : raw);
-			for (const char of normalize(glyph)) atoms.push({char, start: token.index, end: token.index + raw.length});
-		}
-		const text = atoms.map(atom => atom.char).join('');
-		const at = text.indexOf(target);
-		if (at < 0 || target === text) return null;
-		const first = atoms[at];
-		const last = atoms[at + target.length - 1];
-		if (!last) return null;
-		let result = source.slice(first.start, last.end);
-		let depth = 0;
-		let prefix = '';
-		for (let i = 0; i < result.length; i++) {
-			if (result[i] === '\\' && /[{}]/.test(result[i + 1] ?? '')) { i++; continue; }
-			if (result[i] === '{') depth++;
-			else if (result[i] === '}') {
-				if (depth) depth--;
-				else prefix += '{';
-			}
-		}
-		result = prefix + result + '}'.repeat(depth);
-		return result.replace(/([a-zA-Z0-9}])\\(?=[a-zA-Z])/g, '$1 \\');
-	}
-
-	function mathmlMatch(math, selected) {
+	function mathmlMatch(math, selected, forceWhole = false) {
 		const root = math.querySelector('.katex-mathml semantics > :first-child');
 		const target = normalize(selected);
-		if (!root || !target) return null;
+		if (!root || (!target && !forceWhole)) return null;
+
 		const tokens = [];
 		function collect(node) {
 			if (leafTags.has(node.localName)) {
-				for (const char of normalize(node.textContent)) tokens.push({node, char});
+				for (const [index, character] of Array.from(node.textContent ?? '').entries()) {
+					for (const char of normalize(character)) tokens.push({node, char, index});
+				}
 				return;
 			}
 			for (const child of node.children) collect(child);
 		}
 		collect(root);
+
 		const text = tokens.map(token => token.char).join('');
-		const start = text.indexOf(target);
+		const start = forceWhole ? 0 : text.indexOf(target);
 		if (start < 0) return null;
-		const end = start + target.length;
+		const end = forceWhole ? tokens.length : start + target.length;
+
 		const spans = new Map();
 		for (let i = 0; i < tokens.length; i++) {
 			for (let node = tokens[i].node; node && node !== root.parentElement; node = node.parentElement) {
@@ -129,23 +91,22 @@
 				else spans.set(node, {start: i, end: i + 1});
 			}
 		}
-		let containsFraction = false;
+
 		function reconstruct(node) {
 			const span = spans.get(node);
 			if (!span || span.end <= start || span.start >= end) return '';
 			const tag = node.localName;
 			if (leafTags.has(tag)) {
-				const from = Math.max(start, span.start) - span.start;
-				const to = Math.min(end, span.end) - span.start;
-				const value = Array.from(node.textContent ?? '').slice(from, to).join('');
-				return tag === 'mtext' && from === 0 && to === Array.from(node.textContent ?? '').length ? '\\text{' + value + '}' : value;
+				const subset = tokens.slice(Math.max(start, span.start), Math.min(end, span.end));
+				const positions = [...new Set(subset.map(token => token.index))];
+				const raw = Array.from(node.textContent ?? '');
+				const value = positions.map(index => raw[index]).join('');
+				return tag === 'mtext' && positions.length === raw.length ? '\\text{' + value + '}' : value;
 			}
 			const parts = [...node.children].map(reconstruct);
 			const [a, b, c] = parts;
 			switch (tag) {
-				case 'mfrac':
-					if (a && b) containsFraction = true;
-					return a && b ? '\\frac{' + a + '}{' + b + '}' : (a || b || '');
+				case 'mfrac': return a && b ? '\\frac{' + a + '}{' + b + '}' : (a || b || '');
 				case 'msqrt': return '\\sqrt{' + parts.join('') + '}';
 				case 'mroot': return a && b ? '\\sqrt[' + b + ']{' + a + '}' : (a || b || '');
 				case 'msub': return a && b ? a + '_{' + b + '}' : (a || b || '');
@@ -154,6 +115,8 @@
 				case 'munder': return a && b ? a + '_{' + b + '}' : (a || b || '');
 				case 'mover': return a && b ? a + '^{' + b + '}' : (a || b || '');
 				case 'munderover': return a ? a + (b ? '_{' + b + '}' : '') + (c ? '^{' + c + '}' : '') : (b || c || '');
+				case 'menclose':
+					return node.getAttribute('notation')?.split(/\s+/).includes('box') && start <= span.start && end >= span.end ? '\\boxed{' + parts.join('') + '}' : parts.join('');
 				case 'mtable': {
 					const rows = parts.filter(Boolean);
 					return rows.length > 1 ? '\\begin{aligned}' + rows.join('\\\\') + '\\end{aligned}' : (rows[0] ?? '');
@@ -161,7 +124,7 @@
 				default: return parts.join('');
 			}
 		}
-		return {latex: reconstruct(root), containsFraction, whole: target === text};
+		return reconstruct(root);
 	}
 
 	function glyphsOf(math) {
@@ -226,13 +189,9 @@
 	}, true);
 
 	function copiedMath(math, selected) {
-		const source = math.querySelector('annotation[encoding="application/x-tex"]')?.textContent;
-		if (!source) return selected;
 		const rendered = math.querySelector('.katex-html')?.textContent ?? '';
-		const matched = mathmlMatch(math, selected);
-		if (normalize(selected) === normalize(rendered) || matched?.whole) return source;
-		if (matched?.containsFraction && matched.latex) return matched.latex;
-		return sourceMatch(source, selected) ?? matched?.latex ?? selected;
+		const whole = normalize(selected) === normalize(rendered);
+		return mathmlMatch(math, selected, whole) ?? selected;
 	}
 	window.addEventListener('copy', event => {
 		const selection = window.getSelection();

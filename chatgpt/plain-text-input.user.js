@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name			ChatGPT Plain Text Input
 // @namespace		local
-// @version			2.5.2
+// @version			2.5.3
 // @description		Replace ChatGPT's visible ProseMirror editor with a persistent plain textarea.
 // @match			https://chatgpt.com/*
 // @match			https://chat.openai.com/*
@@ -14,7 +14,6 @@
 (function () {
 	'use strict';
 
-	const FORM_SELECTOR = 'form[data-chatgpt-composer]';
 	const EDITOR_SELECTOR = '.ProseMirror[contenteditable="true"][role="textbox"]';
 	const TEXTAREA_CLASS = 'chatgpt-plain-text-input';
 	const USER_MESSAGE_SELECTOR = '[data-user-message-bubble="true"]';
@@ -172,7 +171,7 @@
 		textarea.style.textRendering = style.textRendering;
 	}
 
-	function pasteFiles(form, event) {
+	function pasteFiles(root, event) {
 		if (!event.clipboardData) {
 			return false;
 		}
@@ -183,7 +182,7 @@
 			return false;
 		}
 
-		const input = form.querySelector('input[aria-label="Attach photos or videos"]') || form.querySelector('input[aria-label="Attach photos"]') || form.querySelector('input[aria-label="Attach files"]');
+		const input = root.querySelector('input[aria-label="Attach photos or videos"]') || root.querySelector('input[aria-label="Attach photos"]') || root.querySelector('input[aria-label="Attach files"]');
 
 		if (!input) {
 			return false;
@@ -269,8 +268,8 @@
 		return true;
 	}
 
-	function getSendButton(form) {
-		return form.querySelector('button[data-testid="send-button"]') || form.querySelector('button[aria-label="Send message"]') || form.querySelector('button[type="submit"]');
+	function getSendButton(root) {
+		return root.querySelector('button[data-testid="send-button"]') || root.querySelector('button[aria-label="Send message"]') || root.querySelector('button[type="submit"]');
 	}
 
 	function clearDraftKeys(keys) {
@@ -434,16 +433,25 @@
 		startSendObserver();
 	}
 
-	function install(form) {
-		const editor = form.querySelector(EDITOR_SELECTOR);
+	function getComposerRoot(editor) {
+		for (let node = editor.parentElement; node && node !== document.body; node = node.parentElement) {
+			if (node.querySelector('input[type=\'file\']')) {
+				return node;
+			}
+		}
 
-		if (!editor) {
+		return editor.closest('[data-composer-body]')?.parentElement ?? editor.parentElement;
+	}
+
+	function install(editor) {
+		if (!editor.isConnected) {
 			return;
 		}
 
+		const root = getComposerRoot(editor);
 		const host = editor.parentElement;
 
-		if (!host) {
+		if (!root || !host) {
 			return;
 		}
 
@@ -453,7 +461,7 @@
 			return;
 		}
 
-		for (const staleTextarea of form.querySelectorAll(`.${TEXTAREA_CLASS}`)) {
+		for (const staleTextarea of root.querySelectorAll(`.${TEXTAREA_CLASS}`)) {
 			staleTextarea.remove();
 		}
 
@@ -513,7 +521,7 @@
 		});
 
 		textarea.addEventListener('paste', event => {
-			if (pasteFiles(form, event)) {
+			if (pasteFiles(root, event)) {
 				return;
 			}
 
@@ -536,7 +544,7 @@
 			flushProseMirrorSync(textarea, editor);
 
 			requestAnimationFrame(() => {
-				const button = getSendButton(form);
+				const button = getSendButton(root);
 
 				if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') {
 					return;
@@ -547,7 +555,7 @@
 			});
 		});
 
-		form.addEventListener('click', event => {
+		root.addEventListener('click', event => {
 			const button = event.target.closest?.('button[data-testid="send-button"], button[aria-label="Send message"], button[type="submit"]');
 
 			if (!button || !textarea.value.trim()) {
@@ -570,8 +578,8 @@
 	}
 
 	function installAll() {
-		for (const form of document.querySelectorAll(FORM_SELECTOR)) {
-			install(form);
+		for (const editor of document.querySelectorAll(EDITOR_SELECTOR)) {
+			install(editor);
 		}
 	}
 

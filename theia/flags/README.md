@@ -76,7 +76,7 @@ theia --new-window /path/to/project
 theia --reuse-window /path/to/project
 ```
 
-When only the hidden warmer renderer exists, `--new-window` may reuse it because there is no existing visible user window. When another visible window exists, `--new-window` creates an additional window.
+By default, opening a folder or workspace uses Theia’s normal workspace opening behavior: existing workspace windows remain open, and the initial startup window or a hidden warmer renderer can be reused. Use `--reuse-window` to explicitly replace the active workspace. When only the hidden warmer renderer exists, `--new-window` may reuse it because there is no existing visible user window. When another visible window exists, `--new-window` creates an additional window.
 
 Files can be opened at a location or compared:
 

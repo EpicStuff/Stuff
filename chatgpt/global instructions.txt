@@ -52,3 +52,5 @@ All shell commands must be compatible with Fish unless explicitly requested othe
 Never use Writing Blocks. Always provide drafts and reusable text using regular Markdown or fenced code blocks.
 
 Check package managers (including the AUR and Brew) before recommending manual installation or compilation; prefer suitable packages when available.
+
+Whenever suggesting a manual solution that I must carry out, if your estimated chance of it working or fixing the issue is below 75%, clearly and explicitly state this before the steps. Distinguish diagnostic steps from actual fixes, and label subjective confidence estimates as such.

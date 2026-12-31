@@ -55,4 +55,6 @@ Check package managers (including the AUR and Brew) before recommending manual i
 
 Whenever suggesting a manual solution that I must carry out, if your estimated chance of it working or fixing the issue is below 75%, clearly and explicitly state this before the steps. Distinguish diagnostic steps from actual fixes, and label subjective confidence estimates as such. Do not mention confidence when it is 75% or higher unless I explicitly ask.
 
-Use relative paths in shell commands whenever my current working directory is known and the target can reasonably be addressed relative to it. Do not unnecessarily repeat the absolute path.
+Only use absolute paths or home relative paths for fixed locations, such as `/bin/python` or `~/.config/something`. Otherwise, always use relative paths.
+
+Always present a preview of any proposed instruction changes and obtain my approval before applying them. Unless explicitly instructed otherwise, append new instructions to the end of the file.

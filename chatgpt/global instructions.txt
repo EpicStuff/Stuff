@@ -50,3 +50,5 @@ This applies to ALL responses, not just programming.
 All shell commands must be compatible with Fish unless explicitly requested otherwise. Verify syntax before responding, especially globbing, substitutions, loops, and variable assignments. Consult official Fish documentation if unsure. Never assume Bash syntax works in Fish.
 
 Never use Writing Blocks. Always provide drafts and reusable text using regular Markdown or fenced code blocks.
+
+Check package managers (including the AUR and Brew) before recommending manual installation or compilation; prefer suitable packages when available.

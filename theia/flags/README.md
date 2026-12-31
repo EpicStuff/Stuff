@@ -138,3 +138,5 @@ Nonexistent file arguments such as `theia new-file.py` and `theia --goto new-fil
 ## Opening files into a newly created window
 
 The frontend now waits for Theia's `ready` application state before reporting its window ID to the Electron main process. The main process holds CLI open requests until this registration completes. This prevents the editor layout initialization and restoration from replacing files opened too early when no editor window already exists. The same handshake covers initial startup, resident processes, warm renderers, and new window requests.
+
+On a cold file launch, the initial startup window is initialized by Theia before receiving editor requests. The native splash screen and initial window visibility remain under Theia’s control; the extension only forces existing or preloaded editor windows to the foreground.

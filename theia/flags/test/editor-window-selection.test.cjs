@@ -34,3 +34,15 @@ test('ignore destroyed windows', () => {
 	assert.equal(selectExistingEditorWindow([1, 2], windows), existing);
 	assert.equal(selectExistingEditorWindow([1], windows), undefined);
 });
+
+test('exclude the uninitialized startup window and warm renderer even if visible', () => {
+	const startup = window(false);
+	const warm = window(false);
+	const existing = window(false);
+	const windows = new Map([[1, { window: startup }], [2, { window: warm }], [3, { window: existing }]]);
+	assert.equal(selectExistingEditorWindow([1, 2], windows, warm, startup), undefined);
+	assert.equal(selectExistingEditorWindow([1, 2, 3], windows, warm, startup), existing);
+	const earlyVisibleStartup = window(true);
+	windows.set(1, { window: earlyVisibleStartup });
+	assert.equal(selectExistingEditorWindow([1, 2, 3], windows, warm, earlyVisibleStartup), existing);
+});

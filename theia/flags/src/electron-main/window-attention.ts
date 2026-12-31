@@ -7,13 +7,22 @@ export interface AttentiveWindow {
 	show(): void;
 	focus(): void;
 	flashFrame(flag: boolean): void;
-	once(event: 'focus' | 'closed', listener: () => void): unknown;
+	once(event: 'focus' | 'closed' | 'show', listener: () => void): unknown;
 }
 
 const awaitingFocus = new WeakSet<AttentiveWindow>();
+const awaitingNativeShow = new WeakSet<AttentiveWindow>();
+
+// Do not bypass Theia’s splash screen or ready-to-show handling for a new window.
+export function deferEditorWindowRevealUntilShown(window: AttentiveWindow): void {
+	if (!window.isDestroyed() && !window.isVisible()) {
+		awaitingNativeShow.add(window);
+		window.once('show', () => awaitingNativeShow.delete(window));
+	}
+}
 
 export function revealEditorWindow(window: AttentiveWindow): void {
-	if (window.isDestroyed()) {
+	if (window.isDestroyed() || awaitingNativeShow.has(window)) {
 		return;
 	}
 	if (window.isMinimized()) {

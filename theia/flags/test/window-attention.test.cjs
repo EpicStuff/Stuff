@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { EventEmitter } = require('node:events');
-const { revealEditorWindow } = require('../lib/electron-main/window-attention.js');
+const { deferEditorWindowRevealUntilShown, revealEditorWindow } = require('../lib/electron-main/window-attention.js');
 
 class MockWindow extends EventEmitter {
 	destroyed = false;
@@ -52,4 +52,25 @@ test('destroyed windows are ignored', () => {
 	window.destroyed = true;
 	revealEditorWindow(window);
 	assert.deepEqual(window.actions, []);
+});
+
+test('native startup window stays hidden until Theia shows it', () => {
+	const window = new MockWindow();
+	window.visible = false;
+	deferEditorWindowRevealUntilShown(window);
+	revealEditorWindow(window);
+	assert.deepEqual(window.actions, []);
+	window.visible = true;
+	window.emit('show');
+	window.focused = true;
+	revealEditorWindow(window);
+	assert.deepEqual(window.actions, ['focus']);
+});
+
+test('a window already shown by Theia still receives focus normally', () => {
+	const window = new MockWindow();
+	window.focused = true;
+	deferEditorWindowRevealUntilShown(window);
+	revealEditorWindow(window);
+	assert.deepEqual(window.actions, ['focus']);
 });

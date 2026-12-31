@@ -13,7 +13,7 @@ import { KeepWarmExtensionInstallerServiceImpl } from './keep-warm-extension-ins
 import { ParsedVscodeCliArgs, VSCODE_COMPAT_HELP, getWindowTarget, getWindowTargetIndices, getWindowTargets, hasWindowTarget, parseGotoTarget, parseVscodeCliArgs } from './vscode-cli';
 import { runWaitController } from './wait-controller';
 import { resolveDiffFileTarget } from './diff-file-target';
-import { revealEditorWindow } from './window-attention';
+import { deferEditorWindowRevealUntilShown, revealEditorWindow } from './window-attention';
 import { selectExistingEditorWindow } from './editor-window-selection';
 import { resolveWindowPathTarget } from './window-path-target';
 
@@ -261,7 +261,7 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 			return;
 		}
 
-		if (hasExplicitTarget && !restoreRequested && (this.sessionRestorePending || options.secondInstance && !selectExistingEditorWindow(this.activeWindowStack, this.windows, this.warmRenderer))) {
+		if (hasExplicitTarget && !restoreRequested && (this.sessionRestorePending || options.secondInstance && !selectExistingEditorWindow(this.activeWindowStack, this.windows, this.warmRenderer, this.initialWindow))) {
 			this.sessionRestorePending = false;
 			await this.extensionInstaller.replaceSession([]);
 		}
@@ -306,7 +306,7 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 			const disconnected = new Promise<undefined>(resolve => socket.once('close', () => resolve(undefined)));
 			const operation = (async (): Promise<string> => {
 				try {
-					if (hasExplicitTarget && (this.sessionRestorePending || options.secondInstance && !selectExistingEditorWindow(this.activeWindowStack, this.windows, this.warmRenderer))) {
+					if (hasExplicitTarget && (this.sessionRestorePending || options.secondInstance && !selectExistingEditorWindow(this.activeWindowStack, this.windows, this.warmRenderer, this.initialWindow))) {
 						this.sessionRestorePending = false;
 						await this.extensionInstaller.replaceSession([]);
 					}
@@ -545,6 +545,12 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 	}
 
 	protected async acquireEditorWindow(cliArgs: ParsedVscodeCliArgs): Promise<BrowserWindow> {
+		// The startup window is registered before it has loaded a frontend.
+		// Let Theia consume and initialize it instead of sending it editor requests.
+		if (this.initialWindow && !this.initialWindow.isDestroyed()) {
+			return this.openDefaultEditorWindow();
+		}
+
 		if (cliArgs.newWindow) {
 			if (!this.getActiveVisibleWindow()) {
 				const warmRenderer = this.takeWarmRenderer();
@@ -552,10 +558,10 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 					return warmRenderer;
 				}
 			}
-			return super.openDefaultWindow();
+			return this.openDefaultEditorWindow();
 		}
 
-		const activeWindow = selectExistingEditorWindow(this.activeWindowStack, this.windows, this.warmRenderer);
+		const activeWindow = selectExistingEditorWindow(this.activeWindowStack, this.windows, this.warmRenderer, this.initialWindow);
 		if (activeWindow) {
 			return activeWindow;
 		}
@@ -565,7 +571,13 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 			return warmRenderer;
 		}
 
-		return super.openDefaultWindow();
+		return this.openDefaultEditorWindow();
+	}
+
+	protected async openDefaultEditorWindow(): Promise<BrowserWindow> {
+		const window = await super.openDefaultWindow();
+		deferEditorWindowRevealUntilShown(window);
+		return window;
 	}
 
 	protected async openNewEmptyWindow(): Promise<BrowserWindow> {
@@ -612,7 +624,7 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 	protected getActiveVisibleWindow(): BrowserWindow | undefined {
 		for (const id of this.activeWindowStack) {
 			const window = this.windows.get(id)?.window;
-			if (window && !window.isDestroyed() && window.isVisible()) {
+			if (window && window !== this.initialWindow && !window.isDestroyed() && window.isVisible()) {
 				return window;
 			}
 		}

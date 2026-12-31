@@ -525,8 +525,10 @@ export class KeepWarmElectronMainApplication extends ElectronMainApplication {
 				} else {
 					window = await this.openNewWindowWithWorkspace(target.path);
 				}
-			} else {
+			} else if (cliArgs.reuseWindow) {
 				window = await this.openWorkspaceReusingWindow(target.path);
+			} else {
+				window = await this.openWindowWithWorkspace(target.path);
 			}
 			if (cliArgs.waitSocket) {
 				await this.waitForWindowCloseOrReload(window);
